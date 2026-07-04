@@ -39,19 +39,15 @@ export const PLAYER_HEX = [0x3dc6ff, 0xff6fae, 0x5fd97a, 0xffae3d] as const;
 
 /** 都市タイプごとのノード配色（産業分類）。 */
 export const CITY_TYPE_COLOR: Record<string, number> = {
-  industrial: 0xb6bee0, // 工業都市
-  tourism: 0x3dc6ff, // 観光都市
-  agriculture: 0x5fd97a, // 農業都市
-  financial: 0xffd44d, // 金融都市
+  urban: 0x3dc6ff, // 都市
+  agriculture: 0x5fd97a, // 農業地域
   rural: 0xffae3d, // 過疎地域
 };
 
 /** 都市タイプの日本語ラベル。 */
 export const CITY_TYPE_LABEL: Record<string, string> = {
-  industrial: '工業都市',
-  tourism: '観光都市',
-  agriculture: '農業都市',
-  financial: '金融都市',
+  urban: '都市',
+  agriculture: '農業地域',
   rural: '過疎地域',
 };
 

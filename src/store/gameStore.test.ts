@@ -274,11 +274,11 @@ describe('gameStore — イベントカード', () => {
   });
 
   it('applyEventCard：cityDevelop カードで該当タイプ都市の育成段数が上がる', () => {
-    const tourismCity = CITIES.find((c) => c.type === 'tourism')!;
+    const urbanCity = CITIES.find((c) => c.type === 'urban')!;
     useGameStore.setState({ phase: 'event', activeCard: cardOf('inbound') });
     s().applyEventCard();
-    // inbound = 観光都市の develop +1
-    expect(s().develop[tourismCity.id]).toBe(1);
+    // inbound = 都市の develop +1
+    expect(s().develop[urbanCity.id]).toBe(1);
   });
 });
 
