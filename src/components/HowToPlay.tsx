@@ -10,13 +10,7 @@ import type { CityType } from '@/game/types';
  * 初回プレイ時は自動表示される（localStorage で既読を管理）。
  */
 
-const LEGEND_ORDER: CityType[] = [
-  'financial',
-  'industrial',
-  'tourism',
-  'agriculture',
-  'rural',
-];
+const LEGEND_ORDER: CityType[] = ['urban', 'agriculture', 'rural'];
 
 type Page = {
   icon: string;
@@ -30,15 +24,15 @@ const PAGES: Page[] = [
     title: 'ゲームの目的',
     body: (
       <>
-        あなたは中小企業の社長。全国に出店し、取引を広げて会社を大きくし、
-        資産日本一を目指すボードゲームです。
+        あなたは中小企業の社長。目的地を目指して日本中を駆け、
+        出店と取引で会社を大きくし、資産日本一を目指すボードゲームです。
         <ul className="mt-3 flex flex-col gap-1.5 text-left">
           <li>
             🏆 <span className="font-bold text-finance-gold">総資産1億円</span>{' '}
             に最初に到達すれば即勝利
           </li>
           <li>
-            ⏳ <span className="font-bold">100ターン</span>{' '}
+            ⏳ <span className="font-bold">30ターン</span>{' '}
             終了時に総資産トップでも勝利
           </li>
           <li>🤖 あなた ＋ ライバル社長3人 で競います</li>
@@ -63,6 +57,29 @@ const PAGES: Page[] = [
     ),
   },
   {
+    icon: '🚩',
+    title: '目的地レース',
+    body: (
+      <>
+        マップには常に
+        <span className="font-bold text-finance-gold">🎯 目的地</span>
+        が1つ示されています。
+        <ul className="mt-3 flex flex-col gap-1.5 text-left">
+          <li>
+            🥇 <span className="font-bold">一番乗り</span>
+            したプレイヤーは到着ボーナスを獲得（終盤ほど高額）
+          </li>
+          <li>🔄 誰かが到着すると、次の目的地が抽選されます</li>
+          <li>
+            💸 みんなが同じ道を通るので、道中の他社拠点では
+            <span className="font-bold text-market-red">取引額の支払い</span>
+            が発生しがち。逆に自分の拠点を置けば稼げます
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
     icon: '🏪',
     title: '出店して会社を育てる',
     body: (
@@ -81,6 +98,11 @@ const PAGES: Page[] = [
             ：費用を払って収益をさらにブースト
           </li>
           <li>
+            🏷️ <span className="font-bold">売却</span>
+            ：拠点は時価（投資額の7割 × 景気）で現金化できます。
+            出店は「現金をリスク資産に変える」投資です
+          </li>
+          <li>
             💸 <span className="font-bold text-market-red">取引額</span>
             ：他社の拠点に止まると仕入れ・利用代金を支払います
           </li>
@@ -93,16 +115,17 @@ const PAGES: Page[] = [
     title: '取引信用と連鎖倒産',
     body: (
       <>
-        代金を現金で払いきれないと、不足分は
+        取引代金は商慣行どおり、半分が即金・残り半分が
         <span className="font-bold">買掛金</span>
-        （後払い）になります。ここが勝負の肝。
+        （掛け＝後払い）になります。ここが勝負の肝。
         <ul className="mt-3 flex flex-col gap-1.5 text-left">
           <li>
             📊 <span className="font-bold">自己資本比率・格付</span>
             （AAA〜D）で会社の健全度が一目で分かります
           </li>
           <li>
-            💸 買掛金には毎ターン金利相当のコストがかかり、資金繰りを圧迫します
+            💸 買掛金には毎ターン金利相当のコストがかかり、余剰現金からは
+            自動で繰上返済されます。現金が薄いほど掛けが膨らむ！
           </li>
           <li>
             💥 <span className="font-bold text-market-red">連鎖倒産</span>
@@ -127,7 +150,7 @@ const PAGES: Page[] = [
           </li>
           <li>
             🔗 <span className="font-bold">経営支援SaaS</span>
-            （月額）：取引額+20%／買掛金利息を軽減／補助金UP
+            （月額）：取引額+25%／買掛金利息を軽減／補助金UP
           </li>
           <li>
             🎁 <span className="font-bold text-finance-gold">補助金</span>
@@ -183,8 +206,12 @@ const PAGES: Page[] = [
       <>
         移動先ではハプニングやチャンスが待っています。
         <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>🃏 到着時に確率でイベントカードを引きます</li>
-          <li>📈 景気（不況↔好況）は毎ラウンド変動し、売上に影響</li>
+          <li>🃏 到着時に確率でイベントカードを引きます（効果は資産に比例）</li>
+          <li>
+            📈 景気（不況↔好況）は売上と
+            <span className="font-bold">拠点の時価</span>
+            の両方に影響。不況で安く買い、好況で売り抜けるのも戦略
+          </li>
           <li>💾 進行は自動セーブ。「つづきから」で再開できます</li>
         </ul>
         <p className="mt-3 font-bold text-finance-gold">

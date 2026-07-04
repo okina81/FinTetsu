@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { graphDistance } from '@/game/pathfind';
 
 /**
  * CPU プレイヤーの自動操作を駆動する。
@@ -41,7 +42,7 @@ export function useCpuController(): void {
       } else if (s.phase === 'select') {
         timer = setTimeout(() => {
           const st = useGameStore.getState();
-          const dest = pickDestination(st);
+          const dest = pickMove(st);
           if (dest) st.chooseDestination(dest);
         }, SELECT_MS);
       } else if (s.phase === 'event') {
@@ -73,36 +74,80 @@ export function useCpuController(): void {
   }, []);
 }
 
-/** CPU の移動先選択：未所有の都市を優先し、なければランダム。 */
-function pickDestination(
-  s: ReturnType<typeof useGameStore.getState>,
-): string | null {
-  const dests = s.options.map((o) => o.dest);
-  if (dests.length === 0) return null;
-  const unowned = dests.filter((d) => !s.branches[d]);
-  const pool = unowned.length > 0 ? unowned : dests;
+type Store = ReturnType<typeof useGameStore.getState>;
+
+/** 買掛金の利息などに備えて残す資金バッファ。 */
+const CASH_RESERVE = 1_000_000;
+
+/**
+ * CPU の移動先選択（v0.5）：
+ *   1. 目的地に到達できるなら一直線（到着ボーナス最優先）。
+ *   2. それ以外は「目的地に近づく」候補を優先し、その中で
+ *      他社拠点（取引額の支払い）をなるべく避け、未出店マスを好む。
+ */
+function pickMove(s: Store): string | null {
+  if (s.options.length === 0) return null;
+  const me = s.players[s.currentPlayerIndex];
+  const dest = s.destination;
+
+  // 目的地にちょうど届くなら迷わない
+  if (dest && s.options.some((o) => o.dest === dest)) return dest;
+
+  let pool = s.options.map((o) => o.dest);
+  if (dest) {
+    // 目的地への距離が最小の候補群に絞る
+    const scored = pool.map((d) => ({ d, dist: graphDistance(d, dest) }));
+    const min = Math.min(...scored.map((x) => x.dist));
+    pool = scored.filter((x) => x.dist === min).map((x) => x.d);
+  }
+  // 他社拠点（支払い発生）はできれば避ける
+  const safe = pool.filter((d) => {
+    const b = s.branches[d];
+    return !b || b.ownerId === me.id;
+  });
+  if (safe.length > 0) pool = safe;
+  // 未出店マス（出店チャンス）を好む
+  const unowned = pool.filter((d) => !s.branches[d]);
+  if (unowned.length > 0) pool = unowned;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /**
- * CPU の到着後行動：出店→強化→DX投資→地域育成の順で、資金に応じて選ぶ。
- * 手元資金に余裕があれば経営支援SaaS にも加入する。
+ * CPU の到着後行動（v0.5）：資金バッファを残しつつ、
+ * 出店 → 強化 → DX投資 → 地域育成の順で投資する。
+ * 拠点網が育ったら経営支援SaaS に加入する（固定費に見合うため）。
  */
-function decideAction(s: ReturnType<typeof useGameStore.getState>): void {
+function decideAction(s: Store): void {
   const me = s.players[s.currentPlayerIndex];
   const a = s.actionAt(me.id);
-  // 余裕があるときは経営支援SaaS（ビジネスマッチング）への加入を検討
-  if (!a.saas && me.cash > 6_000_000 && Math.random() < 0.25) {
+  const myBranches = Object.values(s.branches).filter(
+    (b) => b.ownerId === me.id,
+  ).length;
+  const afford = (cost: number) => me.cash - cost >= CASH_RESERVE;
+
+  // 拠点が育つほど SaaS（マッチング上乗せ・利息軽減・補助金UP）の元が取れる
+  if (!a.saas && myBranches >= 3 && me.cash > 3_000_000) {
     s.toggleSaas();
     return;
   }
-  if (a.canBuild) {
+  // 資金繰りが厳しいときは固定費を切る
+  if (a.saas && me.cash < 1_000_000) {
+    s.toggleSaas();
+    return;
+  }
+
+  if (a.canBuild && afford(a.buildCost)) {
     s.buildBranch();
-  } else if (a.canUpgrade && Math.random() < 0.6) {
+  } else if (a.canUpgrade && afford(a.upgradeCost) && Math.random() < 0.9) {
     s.upgradeBranch();
-  } else if (a.canInvestDX && me.cash > a.dxCost * 2 && Math.random() < 0.4) {
+  } else if (
+    a.canInvestDX &&
+    myBranches >= 3 &&
+    afford(a.dxCost) &&
+    Math.random() < 0.7
+  ) {
     s.investDX();
-  } else if (a.canDevelop && Math.random() < 0.4) {
+  } else if (a.canDevelop && afford(a.developCost) && Math.random() < 0.5) {
     s.developCity();
   }
 }

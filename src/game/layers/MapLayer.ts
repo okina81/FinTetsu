@@ -38,6 +38,10 @@ export class MapLayer {
     string,
     Phaser.GameObjects.Graphics
   >();
+  /** 目的地マーカー（🎯 + パルスリング）。 */
+  private destMarker?: Phaser.GameObjects.Container;
+  private destTween?: Phaser.Tweens.Tween;
+  private destCityId: string | null = null;
   private unsubscribe?: () => void;
 
   /** ノード半径（密な大型ボード向けに小さめ）。 */
@@ -61,9 +65,54 @@ export class MapLayer {
     this.drawLabels();
 
     this.refreshOwnedRoutes(useGameStore.getState());
-    this.unsubscribe = useGameStore.subscribe((s) =>
-      this.refreshOwnedRoutes(s),
-    );
+    this.refreshDestination(useGameStore.getState());
+    this.unsubscribe = useGameStore.subscribe((s) => {
+      this.refreshOwnedRoutes(s);
+      this.refreshDestination(s);
+    });
+  }
+
+  /** 目的地レースの目的地マーカーを追従させる（🎯 + 金色のパルスリング）。 */
+  private refreshDestination(s: GameStore): void {
+    if (s.destination === this.destCityId) return;
+    this.destCityId = s.destination;
+    this.destTween?.destroy();
+    this.destMarker?.destroy();
+    this.destMarker = undefined;
+
+    const city = s.destination ? CITY_BY_ID[s.destination] : undefined;
+    if (!city) return;
+
+    const ring = this.scene.add.graphics();
+    ring.lineStyle(3, HEX.financeGold, 0.95);
+    ring.strokeCircle(0, 0, MapLayer.NODE_RADIUS + 7);
+    ring.lineStyle(1.5, HEX.financeGold, 0.5);
+    ring.strokeCircle(0, 0, MapLayer.NODE_RADIUS + 13);
+
+    const flag = this.scene.add
+      .text(0, -(MapLayer.NODE_RADIUS + 26), '🎯 目的地', {
+        fontFamily: FONTS.sans,
+        fontSize: '15px',
+        color: '#ffd44d',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+    flag.setShadow(0, 0, '#0a0e1a', 6, true, true);
+
+    const marker = this.scene.add.container(city.x, city.y, [ring, flag]);
+    this.applyGlow(ring, HEX.financeGold, 3);
+    this.container.add(marker);
+    this.destMarker = marker;
+
+    this.destTween = this.scene.tweens.add({
+      targets: ring,
+      scale: { from: 1, to: 1.35 },
+      alpha: { from: 1, to: 0.55 },
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
   }
 
   private drawJapan(): void {
@@ -274,6 +323,8 @@ export class MapLayer {
 
   destroy(): void {
     this.unsubscribe?.();
+    this.destTween?.destroy();
+    this.destMarker?.destroy();
     this.landGfx?.destroy();
     this.coastGfx?.destroy();
     this.routeGfx?.destroy();

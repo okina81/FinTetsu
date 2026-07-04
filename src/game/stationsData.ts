@@ -10,7 +10,7 @@ export const STATIONS: City[] = [
   {
     id: 'yokohama',
     name: 'Yokohama',
-    type: 'financial',
+    type: 'urban',
     x: 1431,
     y: 1467,
     population: 98,
@@ -19,7 +19,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamaguchi',
     name: 'Yamaguchi',
-    type: 'industrial',
+    type: 'urban',
     x: 535,
     y: 1636,
     population: 81,
@@ -37,7 +37,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsu',
     name: 'Tsu',
-    type: 'industrial',
+    type: 'urban',
     x: 1088,
     y: 1562,
     population: 83,
@@ -46,7 +46,7 @@ export const STATIONS: City[] = [
   {
     id: 'toyama',
     name: 'Toyama',
-    type: 'industrial',
+    type: 'urban',
     x: 1165,
     y: 1296,
     population: 94,
@@ -55,7 +55,7 @@ export const STATIONS: City[] = [
   {
     id: 'tokyo',
     name: 'Tokyo',
-    type: 'financial',
+    type: 'urban',
     x: 1436,
     y: 1433,
     population: 81,
@@ -64,7 +64,7 @@ export const STATIONS: City[] = [
   {
     id: 'tokushima',
     name: 'Tokushima',
-    type: 'industrial',
+    type: 'urban',
     x: 874,
     y: 1652,
     population: 76,
@@ -73,7 +73,7 @@ export const STATIONS: City[] = [
   {
     id: 'takamatsu',
     name: 'Takamatsu',
-    type: 'tourism',
+    type: 'urban',
     x: 818,
     y: 1616,
     population: 85,
@@ -91,7 +91,7 @@ export const STATIONS: City[] = [
   {
     id: 'sendai',
     name: 'Sendai',
-    type: 'industrial',
+    type: 'urban',
     x: 407,
     y: 1956,
     population: 98,
@@ -118,7 +118,7 @@ export const STATIONS: City[] = [
   {
     id: 'osaka',
     name: 'Osaka',
-    type: 'financial',
+    type: 'urban',
     x: 977,
     y: 1567,
     population: 73,
@@ -127,7 +127,7 @@ export const STATIONS: City[] = [
   {
     id: 'okayama',
     name: 'Okayama',
-    type: 'industrial',
+    type: 'urban',
     x: 805,
     y: 1573,
     population: 78,
@@ -136,7 +136,7 @@ export const STATIONS: City[] = [
   {
     id: 'niigata',
     name: 'Niigata',
-    type: 'financial',
+    type: 'urban',
     x: 1364,
     y: 1131,
     population: 92,
@@ -145,7 +145,7 @@ export const STATIONS: City[] = [
   {
     id: 'naha',
     name: 'Naha',
-    type: 'tourism',
+    type: 'urban',
     x: 120,
     y: 2712,
     population: 80,
@@ -154,7 +154,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagoya',
     name: 'Nagoya',
-    type: 'financial',
+    type: 'urban',
     x: 1131,
     y: 1501,
     population: 82,
@@ -163,7 +163,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagasaki',
     name: 'Nagasaki',
-    type: 'industrial',
+    type: 'urban',
     x: 361,
     y: 1830,
     population: 74,
@@ -199,7 +199,7 @@ export const STATIONS: City[] = [
   {
     id: 'maebashi',
     name: 'Maebashi',
-    type: 'financial',
+    type: 'urban',
     x: 1369,
     y: 1337,
     population: 72,
@@ -208,7 +208,7 @@ export const STATIONS: City[] = [
   {
     id: 'kyoto',
     name: 'Kyoto',
-    type: 'tourism',
+    type: 'urban',
     x: 1004,
     y: 1523,
     population: 96,
@@ -235,7 +235,7 @@ export const STATIONS: City[] = [
   {
     id: 'kochi',
     name: 'Kochi',
-    type: 'tourism',
+    type: 'urban',
     x: 761,
     y: 1722,
     population: 88,
@@ -244,7 +244,7 @@ export const STATIONS: City[] = [
   {
     id: 'kobe',
     name: 'Kobe',
-    type: 'financial',
+    type: 'urban',
     x: 942,
     y: 1567,
     population: 100,
@@ -253,7 +253,7 @@ export const STATIONS: City[] = [
   {
     id: 'kitakyushu',
     name: 'Kitakyushu',
-    type: 'industrial',
+    type: 'urban',
     x: 467,
     y: 1681,
     population: 72,
@@ -262,7 +262,7 @@ export const STATIONS: City[] = [
   {
     id: 'kanazawa',
     name: 'Kanazawa',
-    type: 'tourism',
+    type: 'urban',
     x: 1099,
     y: 1310,
     population: 92,
@@ -280,7 +280,7 @@ export const STATIONS: City[] = [
   {
     id: 'hiroshima',
     name: 'Hiroshima',
-    type: 'industrial',
+    type: 'urban',
     x: 643,
     y: 1607,
     population: 94,
@@ -289,7 +289,7 @@ export const STATIONS: City[] = [
   {
     id: 'hamamatsu',
     name: 'Hamamatsu',
-    type: 'tourism',
+    type: 'urban',
     x: 1221,
     y: 1566,
     population: 88,
@@ -307,7 +307,7 @@ export const STATIONS: City[] = [
   {
     id: 'fukuoka',
     name: 'Fukuoka',
-    type: 'financial',
+    type: 'urban',
     x: 420,
     y: 1715,
     population: 100,
@@ -316,7 +316,7 @@ export const STATIONS: City[] = [
   {
     id: 'wakayama',
     name: 'Wakayama',
-    type: 'industrial',
+    type: 'urban',
     x: 940,
     y: 1629,
     population: 78,
@@ -343,7 +343,7 @@ export const STATIONS: City[] = [
   {
     id: 'mito',
     name: 'Mito',
-    type: 'industrial',
+    type: 'urban',
     x: 1519,
     y: 1343,
     population: 89,
@@ -361,7 +361,7 @@ export const STATIONS: City[] = [
   {
     id: 'chiba',
     name: 'Chiba',
-    type: 'tourism',
+    type: 'urban',
     x: 1482,
     y: 1445,
     population: 80,
@@ -370,7 +370,7 @@ export const STATIONS: City[] = [
   {
     id: 'akita',
     name: 'Akita',
-    type: 'industrial',
+    type: 'urban',
     x: 1482,
     y: 889,
     population: 79,
@@ -379,7 +379,7 @@ export const STATIONS: City[] = [
   {
     id: 'sapporo',
     name: 'Sapporo',
-    type: 'tourism',
+    type: 'urban',
     x: 1617,
     y: 436,
     population: 90,
@@ -388,7 +388,7 @@ export const STATIONS: City[] = [
   {
     id: 'obihiro',
     name: 'Obihiro',
-    type: 'tourism',
+    type: 'urban',
     x: 1820,
     y: 457,
     population: 97,
@@ -397,7 +397,7 @@ export const STATIONS: City[] = [
   {
     id: 'hakodate',
     name: 'Hakodate',
-    type: 'tourism',
+    type: 'urban',
     x: 1550,
     y: 611,
     population: 96,
@@ -415,7 +415,7 @@ export const STATIONS: City[] = [
   {
     id: 'aomori',
     name: 'Aomori',
-    type: 'industrial',
+    type: 'urban',
     x: 1550,
     y: 740,
     population: 82,
@@ -433,7 +433,7 @@ export const STATIONS: City[] = [
   {
     id: 'shingu',
     name: 'Shingū',
-    type: 'tourism',
+    type: 'urban',
     x: 1030,
     y: 1697,
     population: 30,
@@ -469,7 +469,7 @@ export const STATIONS: City[] = [
   {
     id: 'yuyama',
     name: 'Yuyama',
-    type: 'tourism',
+    type: 'urban',
     x: 490,
     y: 1887,
     population: 40,
@@ -487,7 +487,7 @@ export const STATIONS: City[] = [
   {
     id: 'yura',
     name: 'Yura',
-    type: 'industrial',
+    type: 'urban',
     x: 785,
     y: 1461,
     population: 51,
@@ -541,7 +541,7 @@ export const STATIONS: City[] = [
   {
     id: 'yoshinocho',
     name: 'Yoshino-chō',
-    type: 'industrial',
+    type: 'urban',
     x: 1016,
     y: 1607,
     population: 43,
@@ -568,7 +568,7 @@ export const STATIONS: City[] = [
   {
     id: 'yonago',
     name: 'Yonago',
-    type: 'financial',
+    type: 'urban',
     x: 739,
     y: 1467,
     population: 27,
@@ -577,7 +577,7 @@ export const STATIONS: City[] = [
   {
     id: 'yokkaichi',
     name: 'Yokkaichi',
-    type: 'industrial',
+    type: 'urban',
     x: 1099,
     y: 1530,
     population: 49,
@@ -586,7 +586,7 @@ export const STATIONS: City[] = [
   {
     id: 'youkaichi',
     name: 'Youkaichi',
-    type: 'tourism',
+    type: 'urban',
     x: 1053,
     y: 1510,
     population: 32,
@@ -613,7 +613,7 @@ export const STATIONS: City[] = [
   {
     id: 'yashiro',
     name: 'Yashiro',
-    type: 'industrial',
+    type: 'urban',
     x: 918,
     y: 1537,
     population: 40,
@@ -631,7 +631,7 @@ export const STATIONS: City[] = [
   {
     id: 'yanaizu',
     name: 'Yanaizu',
-    type: 'tourism',
+    type: 'urban',
     x: 1439,
     y: 1185,
     population: 35,
@@ -640,7 +640,7 @@ export const STATIONS: City[] = [
   {
     id: 'yanai',
     name: 'Yanai',
-    type: 'tourism',
+    type: 'urban',
     x: 606,
     y: 1665,
     population: 46,
@@ -649,7 +649,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamatohama',
     name: 'Yamatohama',
-    type: 'industrial',
+    type: 'urban',
     x: 308,
     y: 2422,
     population: 26,
@@ -658,7 +658,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamazakichonakabirose',
     name: 'Yamazakichō-nakabirose',
-    type: 'tourism',
+    type: 'urban',
     x: 873,
     y: 1526,
     population: 48,
@@ -685,7 +685,7 @@ export const STATIONS: City[] = [
   {
     id: 'yae',
     name: 'Yae',
-    type: 'tourism',
+    type: 'urban',
     x: 652,
     y: 1569,
     population: 44,
@@ -694,7 +694,7 @@ export const STATIONS: City[] = [
   {
     id: 'yabu',
     name: 'Yabu',
-    type: 'financial',
+    type: 'urban',
     x: 897,
     y: 1471,
     population: 30,
@@ -703,7 +703,7 @@ export const STATIONS: City[] = [
   {
     id: 'waki',
     name: 'Waki',
-    type: 'industrial',
+    type: 'urban',
     x: 617,
     y: 1634,
     population: 40,
@@ -712,7 +712,7 @@ export const STATIONS: City[] = [
   {
     id: 'wakimachi',
     name: 'Wakimachi',
-    type: 'tourism',
+    type: 'urban',
     x: 829,
     y: 1652,
     population: 46,
@@ -721,7 +721,7 @@ export const STATIONS: City[] = [
   {
     id: 'wake',
     name: 'Wake',
-    type: 'tourism',
+    type: 'urban',
     x: 828,
     y: 1551,
     population: 37,
@@ -739,7 +739,7 @@ export const STATIONS: City[] = [
   {
     id: 'wajima',
     name: 'Wajima',
-    type: 'tourism',
+    type: 'urban',
     x: 1130,
     y: 1201,
     population: 27,
@@ -748,7 +748,7 @@ export const STATIONS: City[] = [
   {
     id: 'wadomari',
     name: 'Wadomari',
-    type: 'tourism',
+    type: 'urban',
     x: 226,
     y: 2554,
     population: 37,
@@ -757,7 +757,7 @@ export const STATIONS: City[] = [
   {
     id: 'uwa',
     name: 'Uwa',
-    type: 'industrial',
+    type: 'urban',
     x: 649,
     y: 1747,
     population: 43,
@@ -766,7 +766,7 @@ export const STATIONS: City[] = [
   {
     id: 'usuki',
     name: 'Usuki',
-    type: 'industrial',
+    type: 'urban',
     x: 572,
     y: 1779,
     population: 26,
@@ -802,7 +802,7 @@ export const STATIONS: City[] = [
   {
     id: 'uminokuchi',
     name: 'Uminokuchi',
-    type: 'industrial',
+    type: 'urban',
     x: 1305,
     y: 1391,
     population: 52,
@@ -811,7 +811,7 @@ export const STATIONS: City[] = [
   {
     id: 'uenoebisumachi',
     name: 'Ueno-ebisumachi',
-    type: 'industrial',
+    type: 'urban',
     x: 1046,
     y: 1558,
     population: 43,
@@ -820,7 +820,7 @@ export const STATIONS: City[] = [
   {
     id: 'ueda',
     name: 'Ueda',
-    type: 'industrial',
+    type: 'urban',
     x: 1281,
     y: 1336,
     population: 34,
@@ -829,7 +829,7 @@ export const STATIONS: City[] = [
   {
     id: 'ube',
     name: 'Ube',
-    type: 'tourism',
+    type: 'urban',
     x: 511,
     y: 1669,
     population: 36,
@@ -838,7 +838,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsuyama',
     name: 'Tsuyama',
-    type: 'industrial',
+    type: 'urban',
     x: 812,
     y: 1519,
     population: 27,
@@ -847,7 +847,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsuwano',
     name: 'Tsuwano',
-    type: 'industrial',
+    type: 'urban',
     x: 568,
     y: 1598,
     population: 47,
@@ -865,7 +865,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsuno',
     name: 'Tsunō',
-    type: 'tourism',
+    type: 'urban',
     x: 546,
     y: 1897,
     population: 25,
@@ -874,7 +874,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsunagi',
     name: 'Tsunagi',
-    type: 'industrial',
+    type: 'urban',
     x: 426,
     y: 1899,
     population: 38,
@@ -883,7 +883,7 @@ export const STATIONS: City[] = [
   {
     id: 'minakami',
     name: 'Minakami',
-    type: 'industrial',
+    type: 'urban',
     x: 1358,
     y: 1298,
     population: 51,
@@ -901,7 +901,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsukabaru',
     name: 'Tsukabaru',
-    type: 'financial',
+    type: 'urban',
     x: 520,
     y: 1861,
     population: 52,
@@ -910,7 +910,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsuiki',
     name: 'Tsuiki',
-    type: 'industrial',
+    type: 'urban',
     x: 488,
     y: 1705,
     population: 36,
@@ -919,7 +919,7 @@ export const STATIONS: City[] = [
   {
     id: 'tsuha',
     name: 'Tsuha',
-    type: 'industrial',
+    type: 'urban',
     x: 166,
     y: 2652,
     population: 49,
@@ -946,7 +946,7 @@ export const STATIONS: City[] = [
   {
     id: 'toyosato',
     name: 'Toyosato',
-    type: 'financial',
+    type: 'urban',
     x: 1299,
     y: 1266,
     population: 40,
@@ -973,7 +973,7 @@ export const STATIONS: City[] = [
   {
     id: 'tomoura',
     name: 'Tomoura',
-    type: 'tourism',
+    type: 'urban',
     x: 852,
     y: 1716,
     population: 39,
@@ -982,7 +982,7 @@ export const STATIONS: City[] = [
   {
     id: 'tokuyama',
     name: 'Tokuyama',
-    type: 'financial',
+    type: 'urban',
     x: 573,
     y: 1654,
     population: 52,
@@ -991,7 +991,7 @@ export const STATIONS: City[] = [
   {
     id: 'tokoji',
     name: 'Tōkōji',
-    type: 'tourism',
+    type: 'urban',
     x: 936,
     y: 1670,
     population: 47,
@@ -1018,7 +1018,7 @@ export const STATIONS: City[] = [
   {
     id: 'toba',
     name: 'Toba',
-    type: 'tourism',
+    type: 'urban',
     x: 1124,
     y: 1596,
     population: 30,
@@ -1027,7 +1027,7 @@ export const STATIONS: City[] = [
   {
     id: 'tatsuno',
     name: 'Tatsuno',
-    type: 'industrial',
+    type: 'urban',
     x: 1250,
     y: 1393,
     population: 28,
@@ -1036,7 +1036,7 @@ export const STATIONS: City[] = [
   {
     id: 'tateyama',
     name: 'Tateyama',
-    type: 'industrial',
+    type: 'urban',
     x: 1455,
     y: 1528,
     population: 44,
@@ -1054,7 +1054,7 @@ export const STATIONS: City[] = [
   {
     id: 'tanushimarumachitoyoki',
     name: 'Tanushimarumachi-toyoki',
-    type: 'tourism',
+    type: 'urban',
     x: 449,
     y: 1749,
     population: 34,
@@ -1063,7 +1063,7 @@ export const STATIONS: City[] = [
   {
     id: 'takehara',
     name: 'Takehara',
-    type: 'tourism',
+    type: 'urban',
     x: 694,
     y: 1615,
     population: 51,
@@ -1072,7 +1072,7 @@ export const STATIONS: City[] = [
   {
     id: 'takedamachi',
     name: 'Takedamachi',
-    type: 'tourism',
+    type: 'urban',
     x: 528,
     y: 1800,
     population: 28,
@@ -1081,7 +1081,7 @@ export const STATIONS: City[] = [
   {
     id: 'takayama',
     name: 'Takayama',
-    type: 'industrial',
+    type: 'urban',
     x: 1168,
     y: 1373,
     population: 31,
@@ -1090,7 +1090,7 @@ export const STATIONS: City[] = [
   {
     id: 'takamori',
     name: 'Takamori',
-    type: 'financial',
+    type: 'urban',
     x: 498,
     y: 1820,
     population: 44,
@@ -1099,7 +1099,7 @@ export const STATIONS: City[] = [
   {
     id: 'takaike',
     name: 'Takaike',
-    type: 'tourism',
+    type: 'urban',
     x: 1011,
     y: 1724,
     population: 30,
@@ -1108,7 +1108,7 @@ export const STATIONS: City[] = [
   {
     id: 'takaharu',
     name: 'Takaharu',
-    type: 'financial',
+    type: 'urban',
     x: 486,
     y: 1942,
     population: 35,
@@ -1117,7 +1117,7 @@ export const STATIONS: City[] = [
   {
     id: 'takahama',
     name: 'Takahama',
-    type: 'industrial',
+    type: 'urban',
     x: 982,
     y: 1460,
     population: 42,
@@ -1135,7 +1135,7 @@ export const STATIONS: City[] = [
   {
     id: 'tadami',
     name: 'Tadami',
-    type: 'financial',
+    type: 'urban',
     x: 1395,
     y: 1208,
     population: 42,
@@ -1162,7 +1162,7 @@ export const STATIONS: City[] = [
   {
     id: 'sumoto',
     name: 'Sumoto',
-    type: 'financial',
+    type: 'urban',
     x: 910,
     y: 1614,
     population: 54,
@@ -1171,7 +1171,7 @@ export const STATIONS: City[] = [
   {
     id: 'sumiyoshi',
     name: 'Sumiyoshi',
-    type: 'tourism',
+    type: 'urban',
     x: 1278,
     y: 1560,
     population: 25,
@@ -1180,7 +1180,7 @@ export const STATIONS: City[] = [
   {
     id: 'sukumo',
     name: 'Sukumo',
-    type: 'financial',
+    type: 'urban',
     x: 674,
     y: 1805,
     population: 26,
@@ -1198,7 +1198,7 @@ export const STATIONS: City[] = [
   {
     id: 'shoyama',
     name: 'Shōyama',
-    type: 'financial',
+    type: 'urban',
     x: 737,
     y: 1503,
     population: 46,
@@ -1207,7 +1207,7 @@ export const STATIONS: City[] = [
   {
     id: 'shobara',
     name: 'Shōbara',
-    type: 'industrial',
+    type: 'urban',
     x: 705,
     y: 1546,
     population: 51,
@@ -1216,7 +1216,7 @@ export const STATIONS: City[] = [
   {
     id: 'shitara',
     name: 'Shitara',
-    type: 'tourism',
+    type: 'urban',
     x: 1203,
     y: 1512,
     population: 28,
@@ -1225,7 +1225,7 @@ export const STATIONS: City[] = [
   {
     id: 'shirahamachousazakiminam',
     name: 'Shirahamachō-usazakiminami',
-    type: 'tourism',
+    type: 'urban',
     x: 891,
     y: 1555,
     population: 53,
@@ -1243,7 +1243,7 @@ export const STATIONS: City[] = [
   {
     id: 'shinagawa',
     name: 'Shinagawa',
-    type: 'industrial',
+    type: 'urban',
     x: 703,
     y: 1710,
     population: 38,
@@ -1252,7 +1252,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimoseki',
     name: 'Shimoseki',
-    type: 'financial',
+    type: 'urban',
     x: 1421,
     y: 1108,
     population: 29,
@@ -1261,7 +1261,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimonita',
     name: 'Shimonita',
-    type: 'financial',
+    type: 'urban',
     x: 1336,
     y: 1361,
     population: 37,
@@ -1270,7 +1270,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimogamo',
     name: 'Shimogamo',
-    type: 'financial',
+    type: 'urban',
     x: 792,
     y: 1544,
     population: 28,
@@ -1288,7 +1288,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimoda',
     name: 'Shimoda',
-    type: 'tourism',
+    type: 'urban',
     x: 1354,
     y: 1569,
     population: 41,
@@ -1297,7 +1297,7 @@ export const STATIONS: City[] = [
   {
     id: 'seisui',
     name: 'Seisui',
-    type: 'tourism',
+    type: 'urban',
     x: 301,
     y: 2453,
     population: 48,
@@ -1306,7 +1306,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimabara',
     name: 'Shimabara',
-    type: 'industrial',
+    type: 'urban',
     x: 414,
     y: 1825,
     population: 41,
@@ -1333,7 +1333,7 @@ export const STATIONS: City[] = [
   {
     id: 'sekigahara',
     name: 'Sekigahara',
-    type: 'industrial',
+    type: 'urban',
     x: 1082,
     y: 1476,
     population: 28,
@@ -1342,7 +1342,7 @@ export const STATIONS: City[] = [
   {
     id: 'sawara',
     name: 'Sawara',
-    type: 'industrial',
+    type: 'urban',
     x: 1076,
     y: 1607,
     population: 27,
@@ -1396,7 +1396,7 @@ export const STATIONS: City[] = [
   {
     id: 'sugi',
     name: 'Sugi',
-    type: 'tourism',
+    type: 'urban',
     x: 775,
     y: 1694,
     population: 31,
@@ -1405,7 +1405,7 @@ export const STATIONS: City[] = [
   {
     id: 'oshio',
     name: 'Ōshio',
-    type: 'industrial',
+    type: 'urban',
     x: 1468,
     y: 1166,
     population: 38,
@@ -1423,7 +1423,7 @@ export const STATIONS: City[] = [
   {
     id: 'onuma',
     name: 'Onuma',
-    type: 'tourism',
+    type: 'urban',
     x: 1343,
     y: 1456,
     population: 43,
@@ -1432,7 +1432,7 @@ export const STATIONS: City[] = [
   {
     id: 'ono',
     name: 'Ono',
-    type: 'industrial',
+    type: 'urban',
     x: 1085,
     y: 1393,
     population: 50,
@@ -1450,7 +1450,7 @@ export const STATIONS: City[] = [
   {
     id: 'omuta',
     name: 'Ōmuta',
-    type: 'financial',
+    type: 'urban',
     x: 424,
     y: 1791,
     population: 34,
@@ -1459,7 +1459,7 @@ export const STATIONS: City[] = [
   {
     id: 'okazaki',
     name: 'Okazaki',
-    type: 'industrial',
+    type: 'urban',
     x: 1159,
     y: 1533,
     population: 40,
@@ -1486,7 +1486,7 @@ export const STATIONS: City[] = [
   {
     id: 'nyuzen',
     name: 'Nyūzen',
-    type: 'tourism',
+    type: 'urban',
     x: 1196,
     y: 1264,
     population: 41,
@@ -1504,7 +1504,7 @@ export const STATIONS: City[] = [
   {
     id: 'nobeoka',
     name: 'Nobeoka',
-    type: 'industrial',
+    type: 'urban',
     x: 557,
     y: 1852,
     population: 40,
@@ -1513,7 +1513,7 @@ export const STATIONS: City[] = [
   {
     id: 'nishinoomote',
     name: 'Nishinoomote',
-    type: 'tourism',
+    type: 'urban',
     x: 484,
     y: 2102,
     population: 54,
@@ -1522,7 +1522,7 @@ export const STATIONS: City[] = [
   {
     id: 'nikko',
     name: 'Nikkō',
-    type: 'tourism',
+    type: 'urban',
     x: 1427,
     y: 1289,
     population: 27,
@@ -1540,7 +1540,7 @@ export const STATIONS: City[] = [
   {
     id: 'nichinan',
     name: 'Nichinan',
-    type: 'tourism',
+    type: 'urban',
     x: 524,
     y: 1985,
     population: 40,
@@ -1558,7 +1558,7 @@ export const STATIONS: City[] = [
   {
     id: 'nambu',
     name: 'Nambu',
-    type: 'tourism',
+    type: 'urban',
     x: 1300,
     y: 1488,
     population: 42,
@@ -1567,7 +1567,7 @@ export const STATIONS: City[] = [
   {
     id: 'nakanokami',
     name: 'Nakanokami',
-    type: 'industrial',
+    type: 'urban',
     x: 473,
     y: 2145,
     population: 45,
@@ -1576,7 +1576,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagareyama',
     name: 'Nagareyama',
-    type: 'industrial',
+    type: 'urban',
     x: 1459,
     y: 1410,
     population: 40,
@@ -1585,7 +1585,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagaoka',
     name: 'Nagaoka',
-    type: 'financial',
+    type: 'urban',
     x: 1343,
     y: 1195,
     population: 41,
@@ -1594,7 +1594,7 @@ export const STATIONS: City[] = [
   {
     id: 'muramatsu',
     name: 'Muramatsu',
-    type: 'tourism',
+    type: 'urban',
     x: 1379,
     y: 1162,
     population: 54,
@@ -1603,7 +1603,7 @@ export const STATIONS: City[] = [
   {
     id: 'mitsushima',
     name: 'Mitsushima',
-    type: 'tourism',
+    type: 'urban',
     x: 1234,
     y: 1490,
     population: 51,
@@ -1612,7 +1612,7 @@ export const STATIONS: City[] = [
   {
     id: 'minari',
     name: 'Minari',
-    type: 'industrial',
+    type: 'urban',
     x: 703,
     y: 1499,
     population: 36,
@@ -1639,7 +1639,7 @@ export const STATIONS: City[] = [
   {
     id: 'matsubara',
     name: 'Matsubara',
-    type: 'industrial',
+    type: 'urban',
     x: 1468,
     y: 1117,
     population: 48,
@@ -1648,7 +1648,7 @@ export const STATIONS: City[] = [
   {
     id: 'makurazaki',
     name: 'Makurazaki',
-    type: 'industrial',
+    type: 'urban',
     x: 409,
     y: 2030,
     population: 52,
@@ -1675,7 +1675,7 @@ export const STATIONS: City[] = [
   {
     id: 'kudoyama',
     name: 'Kudoyama',
-    type: 'industrial',
+    type: 'urban',
     x: 983,
     y: 1622,
     population: 48,
@@ -1684,7 +1684,7 @@ export const STATIONS: City[] = [
   {
     id: 'komori',
     name: 'Komori',
-    type: 'financial',
+    type: 'urban',
     x: 1008,
     y: 1663,
     population: 40,
@@ -1693,7 +1693,7 @@ export const STATIONS: City[] = [
   {
     id: 'komatsu',
     name: 'Komatsu',
-    type: 'tourism',
+    type: 'urban',
     x: 1081,
     y: 1336,
     population: 31,
@@ -1711,7 +1711,7 @@ export const STATIONS: City[] = [
   {
     id: 'kisarazu',
     name: 'Kisarazu',
-    type: 'industrial',
+    type: 'urban',
     x: 1462,
     y: 1474,
     population: 48,
@@ -1729,7 +1729,7 @@ export const STATIONS: City[] = [
   {
     id: 'katagiri',
     name: 'Katagiri',
-    type: 'industrial',
+    type: 'urban',
     x: 1242,
     y: 1440,
     population: 42,
@@ -1747,7 +1747,7 @@ export const STATIONS: City[] = [
   {
     id: 'kashiwazaki',
     name: 'Kashiwazaki',
-    type: 'industrial',
+    type: 'urban',
     x: 1311,
     y: 1206,
     population: 37,
@@ -1765,7 +1765,7 @@ export const STATIONS: City[] = [
   {
     id: 'kanoya',
     name: 'Kanoya',
-    type: 'industrial',
+    type: 'urban',
     x: 467,
     y: 2014,
     population: 44,
@@ -1783,7 +1783,7 @@ export const STATIONS: City[] = [
   {
     id: 'izumo',
     name: 'Izumo',
-    type: 'industrial',
+    type: 'urban',
     x: 677,
     y: 1476,
     population: 27,
@@ -1792,7 +1792,7 @@ export const STATIONS: City[] = [
   {
     id: 'izena',
     name: 'Izena',
-    type: 'tourism',
+    type: 'urban',
     x: 148,
     y: 2617,
     population: 41,
@@ -1801,7 +1801,7 @@ export const STATIONS: City[] = [
   {
     id: 'itoigawa',
     name: 'Itoigawa',
-    type: 'industrial',
+    type: 'urban',
     x: 1234,
     y: 1251,
     population: 28,
@@ -1810,7 +1810,7 @@ export const STATIONS: City[] = [
   {
     id: 'irino',
     name: 'Irino',
-    type: 'industrial',
+    type: 'urban',
     x: 703,
     y: 1794,
     population: 39,
@@ -1819,7 +1819,7 @@ export const STATIONS: City[] = [
   {
     id: 'hondomachihondo',
     name: 'Hondomachi-hondo',
-    type: 'industrial',
+    type: 'urban',
     x: 393,
     y: 1869,
     population: 29,
@@ -1828,7 +1828,7 @@ export const STATIONS: City[] = [
   {
     id: 'hirado',
     name: 'Hirado',
-    type: 'industrial',
+    type: 'urban',
     x: 325,
     y: 1746,
     population: 34,
@@ -1855,7 +1855,7 @@ export const STATIONS: City[] = [
   {
     id: 'funagoshi',
     name: 'Funagoshi',
-    type: 'industrial',
+    type: 'urban',
     x: 704,
     y: 1377,
     population: 44,
@@ -1864,7 +1864,7 @@ export const STATIONS: City[] = [
   {
     id: 'fukuecho',
     name: 'Fukuechō',
-    type: 'industrial',
+    type: 'urban',
     x: 248,
     y: 1837,
     population: 48,
@@ -1891,7 +1891,7 @@ export const STATIONS: City[] = [
   {
     id: 'chabana',
     name: 'Chabana',
-    type: 'industrial',
+    type: 'urban',
     x: 201,
     y: 2600,
     population: 47,
@@ -1900,7 +1900,7 @@ export const STATIONS: City[] = [
   {
     id: 'beppu',
     name: 'Beppu',
-    type: 'tourism',
+    type: 'urban',
     x: 538,
     y: 1758,
     population: 38,
@@ -1936,7 +1936,7 @@ export const STATIONS: City[] = [
   {
     id: 'abu',
     name: 'Abu',
-    type: 'industrial',
+    type: 'urban',
     x: 535,
     y: 1593,
     population: 31,
@@ -1945,7 +1945,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagato',
     name: 'Nagato',
-    type: 'industrial',
+    type: 'urban',
     x: 506,
     y: 1609,
     population: 41,
@@ -1954,7 +1954,7 @@ export const STATIONS: City[] = [
   {
     id: 'miura',
     name: 'Miura',
-    type: 'industrial',
+    type: 'urban',
     x: 1428,
     y: 1507,
     population: 47,
@@ -1981,7 +1981,7 @@ export const STATIONS: City[] = [
   {
     id: 'setana',
     name: 'Setana',
-    type: 'industrial',
+    type: 'urban',
     x: 1453,
     y: 519,
     population: 53,
@@ -1990,7 +1990,7 @@ export const STATIONS: City[] = [
   {
     id: 'okushiri',
     name: 'Okushiri',
-    type: 'financial',
+    type: 'urban',
     x: 1416,
     y: 557,
     population: 26,
@@ -2008,7 +2008,7 @@ export const STATIONS: City[] = [
   {
     id: 'yoshioka',
     name: 'Yoshioka',
-    type: 'industrial',
+    type: 'urban',
     x: 1565,
     y: 1061,
     population: 31,
@@ -2035,7 +2035,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamoto',
     name: 'Yamoto',
-    type: 'industrial',
+    type: 'urban',
     x: 1602,
     y: 1063,
     population: 38,
@@ -2044,7 +2044,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamagata',
     name: 'Yamagata',
-    type: 'industrial',
+    type: 'urban',
     x: 1510,
     y: 1089,
     population: 45,
@@ -2053,7 +2053,7 @@ export const STATIONS: City[] = [
   {
     id: 'yamada',
     name: 'Yamada',
-    type: 'tourism',
+    type: 'urban',
     x: 1683,
     y: 923,
     population: 51,
@@ -2062,7 +2062,7 @@ export const STATIONS: City[] = [
   {
     id: 'yabuki',
     name: 'Yabuki',
-    type: 'industrial',
+    type: 'urban',
     x: 1504,
     y: 1229,
     population: 50,
@@ -2071,7 +2071,7 @@ export const STATIONS: City[] = [
   {
     id: 'watari',
     name: 'Watari',
-    type: 'financial',
+    type: 'urban',
     x: 1563,
     y: 1116,
     population: 30,
@@ -2089,7 +2089,7 @@ export const STATIONS: City[] = [
   {
     id: 'tono',
     name: 'Tōno',
-    type: 'industrial',
+    type: 'urban',
     x: 1637,
     y: 943,
     population: 55,
@@ -2107,7 +2107,7 @@ export const STATIONS: City[] = [
   {
     id: 'tamanoi',
     name: 'Tamanoi',
-    type: 'industrial',
+    type: 'urban',
     x: 1510,
     y: 1184,
     population: 48,
@@ -2116,7 +2116,7 @@ export const STATIONS: City[] = [
   {
     id: 'takahagi',
     name: 'Takahagi',
-    type: 'industrial',
+    type: 'urban',
     x: 1548,
     y: 1294,
     population: 30,
@@ -2134,7 +2134,7 @@ export const STATIONS: City[] = [
   {
     id: 'shinjo',
     name: 'Shinjō',
-    type: 'industrial',
+    type: 'urban',
     x: 1502,
     y: 1018,
     population: 44,
@@ -2143,7 +2143,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimokawauchi',
     name: 'Shimokawauchi',
-    type: 'tourism',
+    type: 'urban',
     x: 1561,
     y: 1211,
     population: 34,
@@ -2152,7 +2152,7 @@ export const STATIONS: City[] = [
   {
     id: 'shinmachi',
     name: 'Shinmachi',
-    type: 'industrial',
+    type: 'urban',
     x: 1509,
     y: 1500,
     population: 52,
@@ -2188,7 +2188,7 @@ export const STATIONS: City[] = [
   {
     id: 'nagasao',
     name: 'Nagasao',
-    type: 'tourism',
+    type: 'urban',
     x: 1500,
     y: 1407,
     population: 52,
@@ -2206,7 +2206,7 @@ export const STATIONS: City[] = [
   {
     id: 'mobara',
     name: 'Mobara',
-    type: 'industrial',
+    type: 'urban',
     x: 1502,
     y: 1468,
     population: 26,
@@ -2242,7 +2242,7 @@ export const STATIONS: City[] = [
   {
     id: 'iwaki',
     name: 'Iwaki',
-    type: 'tourism',
+    type: 'urban',
     x: 1566,
     y: 1249,
     population: 34,
@@ -2251,7 +2251,7 @@ export const STATIONS: City[] = [
   {
     id: 'iwaizumi',
     name: 'Iwaizumi',
-    type: 'industrial',
+    type: 'urban',
     x: 1667,
     y: 871,
     population: 47,
@@ -2278,7 +2278,7 @@ export const STATIONS: City[] = [
   {
     id: 'motomachi',
     name: 'Motomachi',
-    type: 'tourism',
+    type: 'urban',
     x: 1918,
     y: 334,
     population: 36,
@@ -2287,7 +2287,7 @@ export const STATIONS: City[] = [
   {
     id: 'yuni',
     name: 'Yuni',
-    type: 'industrial',
+    type: 'urban',
     x: 1665,
     y: 444,
     population: 42,
@@ -2296,7 +2296,7 @@ export const STATIONS: City[] = [
   {
     id: 'yakumo',
     name: 'Yakumo',
-    type: 'financial',
+    type: 'urban',
     x: 1499,
     y: 546,
     population: 40,
@@ -2323,7 +2323,7 @@ export const STATIONS: City[] = [
   {
     id: 'utashinai',
     name: 'Utashinai',
-    type: 'industrial',
+    type: 'urban',
     x: 1694,
     y: 376,
     population: 44,
@@ -2332,7 +2332,7 @@ export const STATIONS: City[] = [
   {
     id: 'urakawa',
     name: 'Urakawa',
-    type: 'industrial',
+    type: 'urban',
     x: 1774,
     y: 559,
     population: 44,
@@ -2350,7 +2350,7 @@ export const STATIONS: City[] = [
   {
     id: 'toyoura',
     name: 'Toyoura',
-    type: 'industrial',
+    type: 'urban',
     x: 1547,
     y: 503,
     population: 52,
@@ -2368,7 +2368,7 @@ export const STATIONS: City[] = [
   {
     id: 'toyokoro',
     name: 'Toyokoro',
-    type: 'industrial',
+    type: 'urban',
     x: 1858,
     y: 469,
     population: 28,
@@ -2377,7 +2377,7 @@ export const STATIONS: City[] = [
   {
     id: 'tomari',
     name: 'Tomari',
-    type: 'tourism',
+    type: 'urban',
     x: 1524,
     y: 436,
     population: 33,
@@ -2386,7 +2386,7 @@ export const STATIONS: City[] = [
   {
     id: 'tomamae',
     name: 'Tomamae',
-    type: 'industrial',
+    type: 'urban',
     x: 1651,
     y: 269,
     population: 33,
@@ -2404,7 +2404,7 @@ export const STATIONS: City[] = [
   {
     id: 'teshikaga',
     name: 'Teshikaga',
-    type: 'industrial',
+    type: 'urban',
     x: 1962,
     y: 381,
     population: 45,
@@ -2413,7 +2413,7 @@ export const STATIONS: City[] = [
   {
     id: 'tashiro',
     name: 'Tashiro',
-    type: 'industrial',
+    type: 'urban',
     x: 1638,
     y: 798,
     population: 32,
@@ -2422,7 +2422,7 @@ export const STATIONS: City[] = [
   {
     id: 'mutsu',
     name: 'Mutsu',
-    type: 'industrial',
+    type: 'urban',
     x: 1603,
     y: 676,
     population: 54,
@@ -2431,7 +2431,7 @@ export const STATIONS: City[] = [
   {
     id: 'takko',
     name: 'Takko',
-    type: 'tourism',
+    type: 'urban',
     x: 1595,
     y: 805,
     population: 44,
@@ -2440,7 +2440,7 @@ export const STATIONS: City[] = [
   {
     id: 'takinoue',
     name: 'Takinoue',
-    type: 'financial',
+    type: 'urban',
     x: 1806,
     y: 285,
     population: 55,
@@ -2494,7 +2494,7 @@ export const STATIONS: City[] = [
   {
     id: 'shiranuka',
     name: 'Shiranuka',
-    type: 'industrial',
+    type: 'urban',
     x: 1917,
     y: 450,
     population: 49,
@@ -2512,7 +2512,7 @@ export const STATIONS: City[] = [
   {
     id: 'furubira',
     name: 'Furubira',
-    type: 'industrial',
+    type: 'urban',
     x: 1539,
     y: 408,
     population: 32,
@@ -2530,7 +2530,7 @@ export const STATIONS: City[] = [
   {
     id: 'shinshimokawa',
     name: 'Shinshimokawa',
-    type: 'financial',
+    type: 'urban',
     x: 1763,
     y: 277,
     population: 37,
@@ -2539,7 +2539,7 @@ export const STATIONS: City[] = [
   {
     id: 'shimofurano',
     name: 'Shimo-furano',
-    type: 'tourism',
+    type: 'urban',
     x: 1730,
     y: 398,
     population: 39,
@@ -2548,7 +2548,7 @@ export const STATIONS: City[] = [
   {
     id: 'shikabe',
     name: 'Shikabe',
-    type: 'tourism',
+    type: 'urban',
     x: 1560,
     y: 576,
     population: 41,
@@ -2557,7 +2557,7 @@ export const STATIONS: City[] = [
   {
     id: 'shihoro',
     name: 'Shihoro',
-    type: 'financial',
+    type: 'urban',
     x: 1825,
     y: 423,
     population: 49,
@@ -2575,7 +2575,7 @@ export const STATIONS: City[] = [
   {
     id: 'shibetsu',
     name: 'Shibetsu',
-    type: 'tourism',
+    type: 'urban',
     x: 2031,
     y: 356,
     population: 44,
@@ -2593,7 +2593,7 @@ export const STATIONS: City[] = [
   {
     id: 'sai',
     name: 'Sai',
-    type: 'tourism',
+    type: 'urban',
     x: 1564,
     y: 657,
     population: 47,
@@ -2611,7 +2611,7 @@ export const STATIONS: City[] = [
   {
     id: 'rikubetsu',
     name: 'Rikubetsu',
-    type: 'industrial',
+    type: 'urban',
     x: 1880,
     y: 382,
     population: 39,
@@ -2629,7 +2629,7 @@ export const STATIONS: City[] = [
   {
     id: 'rankoshimachi',
     name: 'Rankoshimachi',
-    type: 'tourism',
+    type: 'urban',
     x: 1529,
     y: 471,
     population: 45,
@@ -2638,7 +2638,7 @@ export const STATIONS: City[] = [
   {
     id: 'bifuka',
     name: 'Bifuka',
-    type: 'financial',
+    type: 'urban',
     x: 1726,
     y: 246,
     population: 27,
@@ -2647,7 +2647,7 @@ export const STATIONS: City[] = [
   {
     id: 'owani',
     name: 'Ōwani',
-    type: 'tourism',
+    type: 'urban',
     x: 1532,
     y: 780,
     population: 36,
@@ -2692,7 +2692,7 @@ export const STATIONS: City[] = [
   {
     id: 'oketo',
     name: 'Oketo',
-    type: 'tourism',
+    type: 'urban',
     x: 1863,
     y: 354,
     population: 31,
@@ -2710,7 +2710,7 @@ export const STATIONS: City[] = [
   {
     id: 'obuchi',
     name: 'Obuchi',
-    type: 'financial',
+    type: 'urban',
     x: 1620,
     y: 720,
     population: 53,
@@ -2719,7 +2719,7 @@ export const STATIONS: City[] = [
   {
     id: 'noshiro',
     name: 'Noshiro',
-    type: 'tourism',
+    type: 'urban',
     x: 1472,
     y: 822,
     population: 28,
@@ -2728,7 +2728,7 @@ export const STATIONS: City[] = [
   {
     id: 'noboribetsu',
     name: 'Noboribetsu',
-    type: 'tourism',
+    type: 'urban',
     x: 1599,
     y: 519,
     population: 47,
@@ -2746,7 +2746,7 @@ export const STATIONS: City[] = [
   {
     id: 'nakatonbetsu',
     name: 'Nakatonbetsu',
-    type: 'financial',
+    type: 'urban',
     x: 1721,
     y: 179,
     population: 43,
@@ -2755,7 +2755,7 @@ export const STATIONS: City[] = [
   {
     id: 'nakasato',
     name: 'Nakasato',
-    type: 'tourism',
+    type: 'urban',
     x: 1517,
     y: 720,
     population: 43,
@@ -2764,7 +2764,7 @@ export const STATIONS: City[] = [
   {
     id: 'mobetsu',
     name: 'Mobetsu',
-    type: 'tourism',
+    type: 'urban',
     x: 1837,
     y: 274,
     population: 49,
@@ -2809,7 +2809,7 @@ export const STATIONS: City[] = [
   {
     id: 'kuji',
     name: 'Kuji',
-    type: 'tourism',
+    type: 'urban',
     x: 1663,
     y: 825,
     population: 39,
@@ -2827,7 +2827,7 @@ export const STATIONS: City[] = [
   {
     id: 'kamikawa',
     name: 'Kamikawa',
-    type: 'tourism',
+    type: 'urban',
     x: 1773,
     y: 332,
     population: 34,
@@ -2836,7 +2836,7 @@ export const STATIONS: City[] = [
   {
     id: 'kamihonbetsu',
     name: 'Kamihonbetsu',
-    type: 'financial',
+    type: 'urban',
     x: 1865,
     y: 426,
     population: 55,
@@ -2863,7 +2863,7 @@ export const STATIONS: City[] = [
   {
     id: 'hamanakasakuraminami',
     name: 'Hamanaka-sakuraminami',
-    type: 'industrial',
+    type: 'urban',
     x: 2028,
     y: 425,
     population: 30,
@@ -2872,7 +2872,7 @@ export const STATIONS: City[] = [
   {
     id: 'esashi',
     name: 'Esashi',
-    type: 'industrial',
+    type: 'urban',
     x: 1753,
     y: 184,
     population: 52,
@@ -2890,7 +2890,7 @@ export const STATIONS: City[] = [
   {
     id: 'akkeshi',
     name: 'Akkeshi',
-    type: 'tourism',
+    type: 'urban',
     x: 2001,
     y: 441,
     population: 37,
@@ -2899,7 +2899,7 @@ export const STATIONS: City[] = [
   {
     id: 'ajigasawa',
     name: 'Ajigasawa',
-    type: 'financial',
+    type: 'urban',
     x: 1492,
     y: 746,
     population: 26,
@@ -2917,7 +2917,7 @@ export const STATIONS: City[] = [
   {
     id: 'nantoshi',
     name: 'Nanto-shi',
-    type: 'financial',
+    type: 'urban',
     x: 1131,
     y: 1314,
     population: 44,
@@ -2926,7 +2926,7 @@ export const STATIONS: City[] = [
   {
     id: 'murayama',
     name: 'Murayama',
-    type: 'financial',
+    type: 'urban',
     x: 1515,
     y: 1057,
     population: 49,
@@ -2935,7 +2935,7 @@ export const STATIONS: City[] = [
   {
     id: 'suzu',
     name: 'Suzu',
-    type: 'financial',
+    type: 'urban',
     x: 1169,
     y: 1197,
     population: 30,
@@ -2944,7 +2944,7 @@ export const STATIONS: City[] = [
   {
     id: 'kurihara',
     name: 'Kurihara',
-    type: 'financial',
+    type: 'urban',
     x: 1579,
     y: 1019,
     population: 48,
@@ -2953,7 +2953,7 @@ export const STATIONS: City[] = [
   {
     id: 'nikaho',
     name: 'Nikaho',
-    type: 'tourism',
+    type: 'urban',
     x: 1463,
     y: 949,
     population: 36,
@@ -2971,7 +2971,7 @@ export const STATIONS: City[] = [
   {
     id: 'gujo',
     name: 'Gujō',
-    type: 'tourism',
+    type: 'urban',
     x: 1136,
     y: 1426,
     population: 40,
@@ -2980,7 +2980,7 @@ export const STATIONS: City[] = [
   {
     id: 'joetsu',
     name: 'Jōetsu',
-    type: 'industrial',
+    type: 'urban',
     x: 1276,
     y: 1236,
     population: 29,
@@ -2989,7 +2989,7 @@ export const STATIONS: City[] = [
   {
     id: 'erimo',
     name: 'Erimo',
-    type: 'tourism',
+    type: 'urban',
     x: 1814,
     y: 578,
     population: 52,
@@ -2998,7 +2998,7 @@ export const STATIONS: City[] = [
   {
     id: 'isen',
     name: 'Isen',
-    type: 'tourism',
+    type: 'urban',
     x: 258,
     y: 2515,
     population: 27,
@@ -3007,7 +3007,7 @@ export const STATIONS: City[] = [
   {
     id: 'katashina',
     name: 'Katashina',
-    type: 'tourism',
+    type: 'urban',
     x: 1389,
     y: 1277,
     population: 37,
@@ -3025,7 +3025,7 @@ export const STATIONS: City[] = [
   {
     id: 'mizunashi',
     name: 'Mizunashi',
-    type: 'tourism',
+    type: 'urban',
     x: 1448,
     y: 1231,
     population: 46,
@@ -3043,7 +3043,7 @@ export const STATIONS: City[] = [
   {
     id: 'kosawada',
     name: 'Kosawada',
-    type: 'tourism',
+    type: 'urban',
     x: 1501,
     y: 842,
     population: 32,
@@ -3052,7 +3052,7 @@ export const STATIONS: City[] = [
   {
     id: 'yanase',
     name: 'Yanase',
-    type: 'financial',
+    type: 'urban',
     x: 461,
     y: 1901,
     population: 41,
@@ -3097,7 +3097,7 @@ export const STATIONS: City[] = [
   {
     id: 'miyake',
     name: 'Miyake',
-    type: 'tourism',
+    type: 'urban',
     x: 1417,
     y: 1649,
     population: 52,
@@ -3106,7 +3106,7 @@ export const STATIONS: City[] = [
   {
     id: 'hachijo',
     name: 'Hachijō',
-    type: 'tourism',
+    type: 'urban',
     x: 1445,
     y: 1782,
     population: 52,
@@ -3133,7 +3133,7 @@ export const STATIONS: City[] = [
   {
     id: 'maniwa',
     name: 'Maniwa',
-    type: 'industrial',
+    type: 'urban',
     x: 782,
     y: 1511,
     population: 50,
@@ -3151,7 +3151,7 @@ export const STATIONS: City[] = [
   {
     id: 'karibetsu',
     name: 'Karibetsu',
-    type: 'industrial',
+    type: 'urban',
     x: 1702,
     y: 142,
     population: 34,

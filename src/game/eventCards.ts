@@ -1,21 +1,28 @@
 import type { CityType } from './types';
 
 /**
- * ゲーム設計書 6-1 イベントカード。
+ * イベントカード（ゲームデザイン v0.5）。
  * チャンス（好）/ ハプニング（悪）/ 地域経済（地域連動）の 3 種。
  *
+ * v0.5：現金の増減は固定額ではなく「純資産に対する割合」を基本にした。
+ * 序盤に致命傷にならず、終盤も空気にならない（運の寄与を一定に保つ）。
+ *
  * 効果は確定的に適用できるよう、タグ付きの EventEffect で表現する：
- *   - cash        : カードを引いたプレイヤーの現金を増減
+ *   - cash        : 固定額の現金増減
+ *   - cashPct     : 純資産に比例した現金増減（clamp あり・gameStore で解決）
  *   - economy     : 景気レベルを増減（クランプ）
  *   - cityDevelop : 指定産業タイプの都市の地域育成段数を増減（収益に波及）
+ *   - debtRelief  : 引いたプレイヤーの買掛金を圧縮（リスケ・債権放棄）
  */
 
 export type EventCategory = 'chance' | 'happening' | 'regional';
 
 export type EventEffect =
   | { kind: 'cash'; amount: number }
+  | { kind: 'cashPct'; pct: number }
   | { kind: 'economy'; delta: number }
-  | { kind: 'cityDevelop'; cityType: CityType; delta: number };
+  | { kind: 'cityDevelop'; cityType: CityType; delta: number }
+  | { kind: 'debtRelief'; ratio: number };
 
 export type EventCard = {
   id: string;
@@ -38,33 +45,40 @@ export const EVENT_DECK: EventCard[] = [
     id: 'local-grant',
     category: 'chance',
     title: 'ものづくり補助金 採択',
-    description: '補助金を獲得（+500万）',
-    effect: { kind: 'cash', amount: 5_000_000 },
+    description: '補助金を獲得（純資産の+8%）',
+    effect: { kind: 'cashPct', pct: 0.08 },
   },
   {
-    id: 'fintech',
-    category: 'chance',
-    title: '大手企業と取引開始',
-    description: '新規取引でまとまった売上（+300万）',
-    effect: { kind: 'cash', amount: 3_000_000 },
-  },
-  {
-    id: 'mna',
+    id: 'big-deal',
     category: 'chance',
     title: '大口受注を獲得',
-    description: '受注益を獲得（+400万）',
-    effect: { kind: 'cash', amount: 4_000_000 },
+    description: '受注益を獲得（純資産の+10%）',
+    effect: { kind: 'cashPct', pct: 0.1 },
+  },
+  {
+    id: 'new-client',
+    category: 'chance',
+    title: '大手企業と取引開始',
+    description: '新規取引でまとまった売上（+150万）',
+    effect: { kind: 'cash', amount: 1_500_000 },
+  },
+  {
+    id: 'reschedule',
+    category: 'chance',
+    title: '支払いリスケに成功',
+    description: '取引先と交渉成立。買掛金が半分に',
+    effect: { kind: 'debtRelief', ratio: 0.5 },
   },
   // 💀 ハプニング
   {
-    id: 'fraud',
+    id: 'recall',
     category: 'happening',
     title: '製品リコール発生',
-    description: '回収・賠償費用を支払う（-300万）',
-    effect: { kind: 'cash', amount: -3_000_000 },
+    description: '回収・賠償費用を支払う（純資産の-8%）',
+    effect: { kind: 'cashPct', pct: -0.08 },
   },
   {
-    id: 'bankrun',
+    id: 'cold-consumption',
     category: 'happening',
     title: '消費の冷え込み',
     description: '財布のひもが固くなる（景気-1）',
@@ -74,11 +88,11 @@ export const EVENT_DECK: EventCard[] = [
     id: 'quake',
     category: 'happening',
     title: '地震・災害',
-    description: '復旧費用が発生（-200万）',
-    effect: { kind: 'cash', amount: -2_000_000 },
+    description: '復旧費用が発生（純資産の-10%）',
+    effect: { kind: 'cashPct', pct: -0.1 },
   },
   {
-    id: 'negative-rate',
+    id: 'cost-surge',
     category: 'happening',
     title: '原材料・仕入れ価格の高騰',
     description: 'コスト増で利益が圧迫される（景気-1）',
@@ -89,22 +103,29 @@ export const EVENT_DECK: EventCard[] = [
     id: 'inbound',
     category: 'regional',
     title: 'インバウンド回復',
-    description: '観光都市が活況に（観光都市の売上UP）',
-    effect: { kind: 'cityDevelop', cityType: 'tourism', delta: 1 },
+    description: '都市が活況に（都市の売上UP）',
+    effect: { kind: 'cityDevelop', cityType: 'urban', delta: 1 },
   },
   {
     id: 'factory-move',
     category: 'regional',
     title: '工場移転',
-    description: '工業都市が打撃を受ける（工業都市の売上DOWN）',
-    effect: { kind: 'cityDevelop', cityType: 'industrial', delta: -1 },
+    description: '都市が打撃を受ける（都市の売上DOWN）',
+    effect: { kind: 'cityDevelop', cityType: 'urban', delta: -1 },
   },
   {
     id: 'bad-harvest',
     category: 'regional',
     title: '農業不作',
-    description: '農業都市が不振に（農業都市の売上DOWN）',
+    description: '農業地域が不振に（農業地域の売上DOWN）',
     effect: { kind: 'cityDevelop', cityType: 'agriculture', delta: -1 },
+  },
+  {
+    id: 'sixth-industry',
+    category: 'regional',
+    title: '六次産業化ブーム',
+    description: '農業地域が活気づく（農業地域の売上UP）',
+    effect: { kind: 'cityDevelop', cityType: 'agriculture', delta: 1 },
   },
   {
     id: 'migration',

@@ -3,10 +3,8 @@
  */
 
 export type CityType =
-  | 'industrial' // 工業都市
-  | 'tourism' // 観光都市
-  | 'agriculture' // 農業都市
-  | 'financial' // 金融都市
+  | 'urban' // 都市（旧: 工業・観光・金融を統合）
+  | 'agriculture' // 農業地域
   | 'rural'; // 過疎地域
 
 /** ラベルの配置方向（密集都市の重なり回避用）。既定は below。 */
