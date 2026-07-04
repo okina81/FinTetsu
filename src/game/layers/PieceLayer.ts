@@ -134,31 +134,68 @@ export class PieceLayer {
     this.branchMarkers = [];
   }
 
-  /** 移動先候補をゴールドのリングでハイライト（パルス付き）。 */
+  /**
+   * 移動先候補をゴールドのリングでハイライト（パルス付き）＋経路プレビュー。
+   * 経路は全候補分を薄く敷き、ホバー中の候補だけ太く光らせる
+   * （どの道を通るかがひと目で分かる）。
+   */
   private drawHighlights(s: GameStore): void {
     this.clearHighlights();
     if (s.phase !== 'select') return;
 
+    // 経路プレビュー（全候補・薄め）
+    const paths = this.scene.add.graphics();
+    paths.lineStyle(2, HEX.financeGold, 0.3);
+    for (const opt of s.options) this.strokePath(paths, opt.path);
+    this.container.add(paths);
+    this.highlights.push(paths);
+
+    // ホバー中の候補：経路を太く・明るく
+    const hovered = s.options.find((o) => o.dest === s.hoverCityId);
+    if (hovered) {
+      const hot = this.scene.add.graphics();
+      hot.lineStyle(7, 0x0a0e1a, 0.6);
+      this.strokePath(hot, hovered.path);
+      hot.lineStyle(3, HEX.financeGold, 1);
+      this.strokePath(hot, hovered.path);
+      this.applyGlow(hot, HEX.financeGold, 3);
+      this.container.add(hot);
+      this.highlights.push(hot);
+    }
+
     for (const opt of s.options) {
       const city = CITY_BY_ID[opt.dest];
       if (!city) continue;
+      const isHover = opt.dest === s.hoverCityId;
       const ring = this.scene.add.graphics({ x: city.x, y: city.y });
-      ring.lineStyle(3, HEX.financeGold, 1);
-      ring.strokeCircle(0, 0, 22);
-      this.applyGlow(ring, HEX.financeGold, 4);
+      ring.lineStyle(isHover ? 3.5 : 2.5, HEX.financeGold, 1);
+      ring.strokeCircle(0, 0, 16);
+      this.applyGlow(ring, HEX.financeGold, isHover ? 4 : 2);
       this.container.add(ring);
       this.highlights.push(ring);
 
       this.scene.tweens.add({
         targets: ring,
-        scale: { from: 0.85, to: 1.15 },
-        alpha: { from: 1, to: 0.5 },
+        scale: { from: 0.9, to: 1.12 },
+        alpha: { from: 1, to: 0.55 },
         duration: 700,
         yoyo: true,
         repeat: -1,
         ease: 'Sine.inOut',
       });
     }
+  }
+
+  /** cityId 列の経路をポリラインで描く。 */
+  private strokePath(gfx: Phaser.GameObjects.Graphics, path: string[]): void {
+    const pts = path
+      .map((cid) => CITY_BY_ID[cid])
+      .filter((c): c is NonNullable<typeof c> => !!c);
+    if (pts.length < 2) return;
+    gfx.beginPath();
+    gfx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) gfx.lineTo(pts[i].x, pts[i].y);
+    gfx.strokePath();
   }
 
   private clearHighlights(): void {
