@@ -425,6 +425,7 @@ function ActionBar() {
   const endTurn = useGameStore((s) => s.endTurn);
   const buildBranch = useGameStore((s) => s.buildBranch);
   const upgradeBranch = useGameStore((s) => s.upgradeBranch);
+  const acquireBranch = useGameStore((s) => s.acquireBranch);
   const developCity = useGameStore((s) => s.developCity);
   const investDX = useGameStore((s) => s.investDX);
   const toggleSaas = useGameStore((s) => s.toggleSaas);
@@ -462,6 +463,16 @@ function ActionBar() {
       {isHuman && phase === 'action' && a.canUpgrade && (
         <button type="button" onClick={upgradeBranch} className={ghost}>
           ⬆️ 拠点を強化 {formatMan(a.upgradeCost)}
+        </button>
+      )}
+      {isHuman && phase === 'action' && a.canAcquire && (
+        <button
+          type="button"
+          onClick={acquireBranch}
+          className={ghost}
+          title="相手の拠点を時価×プレミアムで買収する（M&A）"
+        >
+          🤝 買収 {formatMan(a.acquireCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canDevelop && (

@@ -134,6 +134,93 @@ export const EVENT_DECK: EventCard[] = [
     description: '過疎地域が活気づく（過疎地域の売上UP）',
     effect: { kind: 'cityDevelop', cityType: 'rural', delta: 1 },
   },
+  // 🎴 チャンス（追加）
+  {
+    id: 'ecommerce-success',
+    category: 'chance',
+    title: 'ECサイト好調',
+    description: 'オンライン販売が大盛況（純資産の+9%）',
+    effect: { kind: 'cashPct', pct: 0.09 },
+  },
+  {
+    id: 'succession-settled',
+    category: 'chance',
+    title: '後継者が決定',
+    description: '跡取りが見つかり業容拡大を検討（景気+1）',
+    effect: { kind: 'economy', delta: 1 },
+  },
+  {
+    id: 'weak-yen-export',
+    category: 'chance',
+    title: '円安で輸出好調',
+    description: '為替有利で海外売上増（純資産の+6%）',
+    effect: { kind: 'cashPct', pct: 0.06 },
+  },
+  {
+    id: 'trade-show-success',
+    category: 'chance',
+    title: '業界展示会で大成功',
+    description: '見本市で大口注文獲得（純資産の+11%）',
+    effect: { kind: 'cashPct', pct: 0.11 },
+  },
+  {
+    id: 'local-media-feature',
+    category: 'chance',
+    title: '地元テレビで紹介される',
+    description: 'メディア露出で信用向上。取引先と交渉（買掛金を30%圧縮）',
+    effect: { kind: 'debtRelief', ratio: 0.3 },
+  },
+  // 💀 ハプニング（追加）
+  {
+    id: 'labor-shortage',
+    category: 'happening',
+    title: '人手不足による経営困難',
+    description: '求人難で採用コスト増加（純資産の-7%）',
+    effect: { kind: 'cashPct', pct: -0.07 },
+  },
+  {
+    id: 'strong-yen-imports',
+    category: 'happening',
+    title: '円高で輸入企業打撃',
+    description: '為替不利でコスト増（純資産の-6%）',
+    effect: { kind: 'cashPct', pct: -0.06 },
+  },
+  {
+    id: 'minimum-wage-hike',
+    category: 'happening',
+    title: '最低賃金の引き上げ',
+    description: '人件費増で業界全体が圧迫される（景気-1）',
+    effect: { kind: 'economy', delta: -1 },
+  },
+  {
+    id: 'supplier-price-hike',
+    category: 'happening',
+    title: '取引先の値上げ交渉',
+    description: '仕入れ価格が高騰（純資産の-5%）',
+    effect: { kind: 'cashPct', pct: -0.05 },
+  },
+  {
+    id: 'invoice-system-cost',
+    category: 'happening',
+    title: 'インボイス制度対応コスト',
+    description: 'システム導入で負担増（景気-1）',
+    effect: { kind: 'economy', delta: -1 },
+  },
+  // 🏙️ 地域経済（追加）
+  {
+    id: 'rural-subsidy-expansion',
+    category: 'regional',
+    title: '過疎地域への移住補助拡大',
+    description: '地方創生予算が増額（過疎地域の売上UP）',
+    effect: { kind: 'cityDevelop', cityType: 'rural', delta: 1 },
+  },
+  {
+    id: 'agriculture-labor-crisis',
+    category: 'regional',
+    title: '農業での人手不足',
+    description: '農業従事者が減少（農業地域の売上DOWN）',
+    effect: { kind: 'cityDevelop', cityType: 'agriculture', delta: -1 },
+  },
 ];
 
 /** デッキからランダムに 1 枚引く。 */

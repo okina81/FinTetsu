@@ -157,6 +157,18 @@ export function ratingOf(ratio: number, bankrupt: boolean): string {
 /** 取引代金のうち即金で払う割合。残りは商慣行として掛け（買掛金）になる。 */
 const CASH_SETTLE_RATIO = 0.5;
 
+/** 拠点買収（M&A）のプレミアム倍率。時価に上乗せしないと売り手が応じない想定。 */
+const ACQUIRE_PREMIUM = 1.5;
+
+/** 拠点買収（M&A）の価格＝時価 × 買収プレミアム。 */
+function acquireCostOf(
+  cityId: string,
+  level: 1 | 2 | 3 | 4 | 5,
+  economy: EconomyLevel,
+): number {
+  return Math.round(marketValueOf(cityId, level, economy) * ACQUIRE_PREMIUM);
+}
+
 /**
  * 買い手 buyer が売り手 supplier の拠点で取引（仕入れ・利用）したときの決済。
  * B2B の商慣行どおり、代金の半分は現金で即払い、残り半分は「掛け」で
@@ -440,6 +452,8 @@ export type GameStore = {
   upgradeBranch: () => void;
   /** 自社拠点を時価で売却して現金化する（資金繰りの逃げ道／好況の売り抜け）。 */
   sellBranch: (cityId: string) => void;
+  /** 現在地の他社拠点を時価×プレミアムで買収する（M&A）。 */
+  acquireBranch: () => void;
   /** 現在地の自社拠点で地域育成（産業育成）を行う。 */
   developCity: () => void;
   /** DX 化に投資して全拠点の売上を底上げする（補助金が一部戻る）。 */
@@ -472,7 +486,7 @@ export type GameStore = {
   capital: (playerId: string) => { ratio: number; rating: string };
   /** move フェーズ：残り歩数ちょうどで到達できる移動先（ハイライト用）。 */
   reachableNow: () => MoveOption[];
-  /** 現在地で人間が取れる行動（build / upgrade / develop / DX / SaaS 可否）。 */
+  /** 現在地で人間が取れる行動（build / upgrade / develop / DX / SaaS / 買収 可否）。 */
   actionAt: (playerId: string) => {
     canBuild: boolean;
     canUpgrade: boolean;
@@ -485,6 +499,10 @@ export type GameStore = {
     dxCost: number;
     saas: boolean;
     saasFee: number;
+    /** 現在地の他社拠点を買収できるか（自社拠点・現金不足・拠点なしは不可）。 */
+    canAcquire: boolean;
+    /** 買収費用（時価 × プレミアム）。買収不可なら 0。 */
+    acquireCost: number;
   };
 };
 
@@ -779,6 +797,29 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ),
       branches: rest,
       message: `${me.name} は ${cityName} の拠点を売却（+${formatMan(value)}・${economyLabel(economy)}相場）`,
+    });
+  },
+
+  acquireBranch: () => {
+    const { phase, players, currentPlayerIndex, branches, economy } = get();
+    if (phase !== 'action') return;
+    const me = players[currentPlayerIndex];
+    const cid = me.position;
+    const b = branches[cid];
+    if (!b || b.ownerId === me.id) return; // 拠点なし・自社拠点は買収不可
+    const owner = players.find((p) => p.id === b.ownerId);
+    if (!owner || owner.bankrupt) return; // 倒産企業の拠点は既に消滅しているはず
+    const price = acquireCostOf(cid, b.level, economy);
+    if (me.cash < price) return;
+    const cityName = CITY_BY_ID[cid]?.name ?? cid;
+    set({
+      players: players.map((p) => {
+        if (p.id === me.id) return { ...p, cash: p.cash - price };
+        if (p.id === owner.id) return { ...p, cash: p.cash + price };
+        return p;
+      }),
+      branches: { ...branches, [cid]: { ownerId: me.id, level: b.level } },
+      message: `🤝 ${me.name} は ${cityName} の ${owner.name} の拠点を ${formatMan(price)} で買収！`,
     });
   },
 
@@ -1178,7 +1219,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   actionAt: (playerId) => {
-    const { players, branches } = get();
+    const { players, branches, economy } = get();
     const p = players.find((x) => x.id === playerId);
     if (!p) {
       return {
@@ -1193,6 +1234,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         dxCost: 0,
         saas: false,
         saasFee: SAAS_FEE,
+        canAcquire: false,
+        acquireCost: 0,
       };
     }
     const b = branches[p.position];
@@ -1201,6 +1244,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ownsHere = !!b && b.ownerId === p.id;
     const devCost = ownsHere ? developCostOf(b!.level) : 0;
     const dxCost = dxCostOf(p.dx);
+    const owner = b ? players.find((x) => x.id === b.ownerId) : undefined;
+    const isRivalBranch =
+      !!b && b.ownerId !== p.id && !!owner && !owner.bankrupt;
+    const acquireCost = isRivalBranch
+      ? acquireCostOf(p.position, b!.level, economy)
+      : 0;
     return {
       canBuild: !b && p.cash >= buildCost,
       canUpgrade: ownsHere && b!.level < MAX_BRANCH_LEVEL && p.cash >= upCost,
@@ -1213,6 +1262,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       dxCost,
       saas: p.saas,
       saasFee: SAAS_FEE,
+      canAcquire: isRivalBranch && p.cash >= acquireCost,
+      acquireCost,
     };
   },
 }));
