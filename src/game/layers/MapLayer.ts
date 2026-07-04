@@ -25,8 +25,14 @@ export class MapLayer {
   private landGfx!: Phaser.GameObjects.Graphics;
   private coastGfx!: Phaser.GameObjects.Graphics;
   private routeGfx!: Phaser.GameObjects.Graphics;
+  private ferryGfx!: Phaser.GameObjects.Graphics;
+  private readonly ferryMarkers: Phaser.GameObjects.Text[] = [];
   private nodesGfx!: Phaser.GameObjects.Graphics;
+  /** 主要駅ラベル（常時表示）。 */
   private readonly labels: Phaser.GameObjects.Text[] = [];
+  /** その他の駅ラベル（ズームイン時のみ表示・LOD）。 */
+  private readonly minorLabels: Phaser.GameObjects.Text[] = [];
+  private minorVisible = false;
   /** プレイヤーごとの自支店路線レイヤー。 */
   private readonly ownedRouteGfxById = new Map<
     string,
@@ -38,6 +44,10 @@ export class MapLayer {
   static readonly NODE_RADIUS = 7;
   /** ラベルを常時表示する人口しきい値（主要駅のみ）。 */
   private static readonly LABEL_POP = 60;
+  /** minor 駅ラベルを表示し始めるズーム倍率。 */
+  private static readonly LOD_ZOOM = 0.95;
+  /** これより長い区間はフェリー航路として破線描画する（px）。 */
+  private static readonly FERRY_LEN = 300;
   private static readonly LAND_FILL = 0x101b2e;
 
   constructor(scene: Phaser.Scene) {
@@ -87,6 +97,7 @@ export class MapLayer {
 
   /** 全路線を 1 枚にまとめて描き、ネオングロウを付与する。 */
   private drawRoutes(): void {
+    // 陸路（実線・ネオン）
     const gfx = this.scene.add.graphics();
     gfx.lineStyle(4, HEX.telegraphBlue, 0.22);
     this.strokeAllRoutes(gfx);
@@ -95,17 +106,73 @@ export class MapLayer {
     this.applyGlow(gfx, HEX.telegraphBlue, 3);
     this.routeGfx = gfx;
     this.container.add(gfx);
+
+    this.drawFerryRoutes();
+  }
+
+  /** 区間が長い路線は「フェリー航路」とみなす（沖縄連絡線など）。 */
+  private isFerry(a: { x: number; y: number }, b: { x: number; y: number }) {
+    return Math.hypot(a.x - b.x, a.y - b.y) > MapLayer.FERRY_LEN;
   }
 
   private strokeAllRoutes(gfx: Phaser.GameObjects.Graphics): void {
     for (const route of ROUTES) {
       const a = CITY_BY_ID[route.from];
       const b = CITY_BY_ID[route.to];
-      if (!a || !b) continue;
+      if (!a || !b || this.isFerry(a, b)) continue; // フェリーは別描画
       gfx.beginPath();
       gfx.moveTo(a.x, a.y);
       gfx.lineTo(b.x, b.y);
       gfx.strokePath();
+    }
+  }
+
+  /** フェリー航路：破線＋中点に⛴マーカー。 */
+  private drawFerryRoutes(): void {
+    const gfx = this.scene.add.graphics();
+    gfx.lineStyle(2.5, HEX.candyTeal, 0.8);
+    for (const route of ROUTES) {
+      const a = CITY_BY_ID[route.from];
+      const b = CITY_BY_ID[route.to];
+      if (!a || !b || !this.isFerry(a, b)) continue;
+      this.dashedLine(gfx, a.x, a.y, b.x, b.y, 16, 12);
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const m = this.scene.add
+        .text(mx, my, '⛴', { fontSize: '22px' })
+        .setOrigin(0.5);
+      this.container.add(m);
+      this.ferryMarkers.push(m);
+    }
+    this.applyGlow(gfx, HEX.candyTeal, 2);
+    this.ferryGfx = gfx;
+    this.container.add(gfx);
+  }
+
+  /** 破線を引く。 */
+  private dashedLine(
+    gfx: Phaser.GameObjects.Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    dash: number,
+    gap: number,
+  ): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const ux = dx / len;
+    const uy = dy / len;
+    let pos = 0;
+    while (pos < len) {
+      const s = pos;
+      const e = Math.min(pos + dash, len);
+      gfx.beginPath();
+      gfx.moveTo(x1 + ux * s, y1 + uy * s);
+      gfx.lineTo(x1 + ux * e, y1 + uy * e);
+      gfx.strokePath();
+      pos += dash + gap;
     }
   }
 
@@ -160,22 +227,38 @@ export class MapLayer {
     this.container.add(g);
   }
 
-  /** 主要駅（人口がしきい値以上）のみラベルを表示する。 */
+  /**
+   * 駅名ラベルを描く。主要駅（人口しきい値以上）は常時表示、
+   * それ以外（minor）はズームイン時のみ表示（LOD）。
+   */
   private drawLabels(): void {
     const r = MapLayer.NODE_RADIUS;
     for (const c of CITIES) {
-      if ((c.population ?? 0) < MapLayer.LABEL_POP) continue;
+      const major = (c.population ?? 0) >= MapLayer.LABEL_POP;
       const t = this.scene.add.text(c.x, c.y + r + 3, c.name, {
         fontFamily: FONTS.sans,
-        fontSize: '13px',
-        color: '#f3f1ff',
-        fontStyle: 'bold',
+        fontSize: major ? '13px' : '11px',
+        color: major ? '#f3f1ff' : '#c9cdf0',
+        fontStyle: major ? 'bold' : 'normal',
       });
       t.setOrigin(0.5, 0);
       t.setShadow(0, 0, '#0a0e1a', 5, true, true);
-      this.labels.push(t);
       this.container.add(t);
+      if (major) {
+        this.labels.push(t);
+      } else {
+        t.setVisible(false);
+        this.minorLabels.push(t);
+      }
     }
+  }
+
+  /** ズーム倍率に応じて minor 駅ラベルの表示/非表示を切り替える（LOD）。 */
+  applyLOD(zoom: number): void {
+    const show = zoom >= MapLayer.LOD_ZOOM;
+    if (show === this.minorVisible) return;
+    this.minorVisible = show;
+    for (const t of this.minorLabels) t.setVisible(show);
   }
 
   private applyGlow(
@@ -195,7 +278,10 @@ export class MapLayer {
     this.coastGfx?.destroy();
     this.routeGfx?.destroy();
     this.nodesGfx?.destroy();
+    this.ferryGfx?.destroy();
+    this.ferryMarkers.forEach((t) => t.destroy());
     this.labels.forEach((t) => t.destroy());
+    this.minorLabels.forEach((t) => t.destroy());
     this.ownedRouteGfxById.forEach((g) => g.destroy());
     this.ownedRouteGfxById.clear();
     this.container.destroy();

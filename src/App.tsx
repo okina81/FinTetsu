@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PhaserContainer } from '@/components/PhaserContainer';
 import {
   useGameStore,
@@ -11,15 +11,23 @@ import { useAudio } from '@/hooks/useAudio';
 import { useSettingsStore, GAME_SPEEDS } from '@/store/settingsStore';
 import { CITY_BY_ID } from '@/game/mapData';
 import { BRANCH_SPECS } from '@/game/branchSpec';
+import { CITY_TYPE_LABEL, CITY_TYPE_CSS } from '@/game/theme';
+import { CITY_TYPE_INFO } from '@/game/cityType';
+import type { CityType } from '@/game/types';
 import { Mascot } from '@/components/Mascot';
 import { DiceButton } from '@/components/DiceButton';
+import { HowToPlay } from '@/components/HowToPlay';
 import { useCountUp } from '@/hooks/useCountUp';
+import { storage } from '@/lib/persist';
 import type { Player } from '@/game/types';
+
+/** 遊び方ガイドを既読にしたか（初回自動表示の管理キー）。 */
+const SEEN_GUIDE_KEY = 'fintetsu:seen-guide';
 
 /**
  * 実装設計書 3-1 メイン画面 + Step 5–7 のゲームループ UI。
- * 上部バー / Phaser マップ / 右 HUD（全プレイヤー資産・支店一覧）/
- * 下部アクションバー（サイコロ・支店設立/強化・ターン終了）を
+ * 上部バー / Phaser マップ / 右 HUD（全プレイヤー資産・拠点一覧）/
+ * 下部アクションバー（サイコロ・出店/強化・ターン終了）を
  * Zustand ストアに接続し、CPU の番は useCpuController が自動進行する。
  */
 export default function App() {
@@ -36,6 +44,17 @@ export default function App() {
   const started = useGameStore((s) => s.started);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  // 初回起動時は遊び方ガイドを自動表示する
+  useEffect(() => {
+    if (storage.get(SEEN_GUIDE_KEY) == null) setGuideOpen(true);
+  }, []);
+
+  const closeGuide = () => {
+    storage.set(SEEN_GUIDE_KEY, '1');
+    setGuideOpen(false);
+  };
 
   return (
     <div className="flex h-full w-full flex-col bg-midnight-navy text-off-white">
@@ -54,6 +73,14 @@ export default function App() {
           <EconomyGauge />
           <button
             type="button"
+            aria-label="遊び方"
+            onClick={() => setGuideOpen(true)}
+            className="rounded-full bg-blueberry-600 px-3 py-1.5 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+          >
+            ？
+          </button>
+          <button
+            type="button"
             aria-label="設定"
             onClick={() => setSettingsOpen(true)}
             className="rounded-full bg-blueberry-600 px-3 py-1.5 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
@@ -67,6 +94,12 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1">
           <PhaserContainer />
+          {/* 操作ヒント */}
+          <div className="pointer-events-none absolute right-3 top-3 rounded-pop bg-blueberry-700/80 px-3 py-1.5 text-[11px] text-smoke-gray">
+            🖱️ ドラッグ:移動 ／ ホイール:ズーム ／ 駅クリック:情報
+          </div>
+          <MessageBanner />
+          <CityPopup />
         </main>
 
         <aside className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto bg-blueberry-700/60 p-4 lg:flex">
@@ -87,6 +120,8 @@ export default function App() {
           </section>
 
           <BranchList ownerId="p1" branches={branches} develop={develop} />
+
+          <Legend />
         </aside>
       </div>
 
@@ -94,8 +129,9 @@ export default function App() {
 
       {phase === 'event' && <EventModal />}
       {phase === 'gameover' && <ResultOverlay />}
-      {!started && <TitleOverlay />}
+      {!started && <TitleOverlay onShowGuide={() => setGuideOpen(true)} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {guideOpen && <HowToPlay onClose={closeGuide} />}
     </div>
   );
 }
@@ -149,7 +185,15 @@ function EventModal() {
   );
 }
 
-/** プレイヤー資産カード。現在手番は枠を光らせる。 */
+/** 信用格付けの表示色（健全＝緑〜危険＝赤）。 */
+function ratingColor(rating: string): string {
+  if (rating.startsWith('AAA') || rating.startsWith('AA')) return '#5fd97a';
+  if (rating.startsWith('A') || rating.startsWith('BBB')) return '#3dc6ff';
+  if (rating.startsWith('BB') || rating === 'B') return '#ffd44d';
+  return '#ff5d7a'; // CCC / D
+}
+
+/** プレイヤー資産カード。現在手番は枠を光らせ、自己資本比率・格付・借入を示す。 */
 function PlayerCard({
   player,
   assets,
@@ -159,18 +203,31 @@ function PlayerCard({
   assets: number;
   active: boolean;
 }) {
+  const capital = useGameStore((s) => s.capital);
+  const payableOf = useGameStore((s) => s.payableOf);
   const city = CITY_BY_ID[player.position];
   const assetsAnim = useCountUp(assets);
   const cashAnim = useCountUp(player.cash);
+
+  const { ratio, rating } = capital(player.id);
+  const payable = payableOf(player.id);
+  const rColor = ratingColor(rating);
+  const danger = !player.bankrupt && ratio < 0.08; // 危険ライン割れ
+
   return (
     <div
       className="rounded-pop border-2 bg-blueberry-600 p-2.5 transition"
       style={{
-        borderColor: active ? player.color : 'rgba(255,255,255,0.08)',
+        borderColor: player.bankrupt
+          ? 'rgba(255,93,122,0.5)'
+          : active
+            ? player.color
+            : 'rgba(255,255,255,0.08)',
         boxShadow: active
           ? `0 4px 0 rgba(0,0,0,0.25), 0 0 16px ${player.color}88`
           : '0 4px 0 rgba(0,0,0,0.25)',
         transform: active ? 'translateY(-1px)' : 'none',
+        opacity: player.bankrupt ? 0.5 : 1,
       }}
     >
       <div className="flex items-center justify-between text-sm">
@@ -183,21 +240,55 @@ function PlayerCard({
           </span>
           {player.name}
         </span>
-        <span className="font-data text-[11px] text-smoke-gray">
-          {city?.name ?? '—'}
-        </span>
+        {player.bankrupt ? (
+          <span className="rounded-full bg-market-red/80 px-2 py-0.5 font-data text-[10px] font-bold text-white">
+            💥 倒産
+          </span>
+        ) : (
+          <span
+            className="rounded-full px-2 py-0.5 font-data text-[10px] font-bold"
+            style={{ backgroundColor: `${rColor}22`, color: rColor }}
+            title={`自己資本比率 ${Math.round(ratio * 100)}%`}
+          >
+            {rating}
+          </span>
+        )}
       </div>
       <div className="font-data text-lg font-bold text-finance-gold">
         {formatMan(assetsAnim)}
       </div>
-      <div className="font-data text-[11px] text-smoke-gray">
-        現金 {formatMan(cashAnim)}
+      <div className="flex items-center justify-between font-data text-[11px] text-smoke-gray">
+        <span>現金 {formatMan(cashAnim)}</span>
+        <span>{city?.name ?? '—'}</span>
       </div>
+      {payable > 0 && (
+        <div
+          className="mt-1 flex items-center justify-between font-data text-[11px]"
+          style={{ color: danger ? '#ff5d7a' : '#9aa0c8' }}
+        >
+          <span>買掛金 {formatMan(payable)}</span>
+          <span>自己資本 {Math.round(ratio * 100)}%</span>
+        </div>
+      )}
+      {(player.dx > 0 || player.saas) && (
+        <div className="mt-1 flex items-center gap-1.5 text-[10px]">
+          {player.dx > 0 && (
+            <span className="rounded-full bg-telegraph-blue/20 px-1.5 py-0.5 font-data text-telegraph-blue">
+              💻 DX{player.dx}
+            </span>
+          )}
+          {player.saas && (
+            <span className="rounded-full bg-leaf-green/20 px-1.5 py-0.5 font-data text-player-3">
+              🔗 SaaS
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-/** 指定プレイヤーの支店一覧。 */
+/** 指定プレイヤーの拠点一覧。 */
 function BranchList({
   ownerId,
   branches,
@@ -212,10 +303,10 @@ function BranchList({
   );
   return (
     <section>
-      <h2 className="mb-2 font-display text-sm text-candy-teal">🏦 支店一覧</h2>
+      <h2 className="mb-2 font-display text-sm text-candy-teal">🏪 拠点一覧</h2>
       {owned.length === 0 ? (
         <p className="rounded-pop bg-blueberry-600/60 px-3 py-2 text-xs text-smoke-gray">
-          まだ支店がありません
+          まだ拠点がありません
         </p>
       ) : (
         <ul className="flex flex-col gap-1.5">
@@ -249,18 +340,69 @@ function BranchList({
   );
 }
 
+/** 凡例：マスの色と効果（収益倍率・出店費）の対応表。 */
+const LEGEND_ORDER: CityType[] = ['urban', 'agriculture', 'rural'];
+
+function Legend() {
+  return (
+    <section>
+      <h2 className="mb-2 font-display text-sm text-candy-teal">
+        🎨 マスの色と効果
+      </h2>
+      <ul className="flex flex-col gap-1.5">
+        {LEGEND_ORDER.map((type) => {
+          const info = CITY_TYPE_INFO[type];
+          const pct = Math.round((info.revenueMult - 1) * 100);
+          const tag = pct === 0 ? '±0%' : `${pct > 0 ? '+' : ''}${pct}%`;
+          const tagColor =
+            pct > 0 ? '#5fd97a' : pct < 0 ? '#ff5d7a' : '#9aa0c8';
+          return (
+            <li
+              key={type}
+              className="rounded-pop bg-blueberry-600 px-2.5 py-1.5 text-xs shadow-pop"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 font-bold">
+                  <span
+                    className="inline-block h-3 w-3 rounded-full"
+                    style={{
+                      backgroundColor: CITY_TYPE_CSS[type],
+                      boxShadow: `0 0 6px ${CITY_TYPE_CSS[type]}99`,
+                    }}
+                  />
+                  {CITY_TYPE_LABEL[type]}
+                </span>
+                <span className="flex items-center gap-1.5 font-data">
+                  <span style={{ color: tagColor }}>収益 {tag}</span>
+                  {info.buildMult < 1 && (
+                    <span className="text-candy-teal">出店費安</span>
+                  )}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-smoke-gray">
+                {info.effect}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** 下部アクションバー。人間の手番のみ操作可能。 */
 function ActionBar() {
   const phase = useGameStore((s) => s.phase);
   const players = useGameStore((s) => s.players);
   const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
   const dice = useGameStore((s) => s.dice);
-  const message = useGameStore((s) => s.message);
   const rollDice = useGameStore((s) => s.rollDice);
   const endTurn = useGameStore((s) => s.endTurn);
   const buildBranch = useGameStore((s) => s.buildBranch);
   const upgradeBranch = useGameStore((s) => s.upgradeBranch);
   const developCity = useGameStore((s) => s.developCity);
+  const investDX = useGameStore((s) => s.investDX);
+  const toggleSaas = useGameStore((s) => s.toggleSaas);
   const actionAt = useGameStore((s) => s.actionAt);
 
   const me = players[currentPlayerIndex];
@@ -287,12 +429,12 @@ function ActionBar() {
 
       {isHuman && phase === 'action' && a.canBuild && (
         <button type="button" onClick={buildBranch} className={ghost}>
-          🏗️ 支店を設立 {formatMan(a.buildCost)}
+          🏗️ 出店する {formatMan(a.buildCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canUpgrade && (
         <button type="button" onClick={upgradeBranch} className={ghost}>
-          ⬆️ 支店を強化 {formatMan(a.upgradeCost)}
+          ⬆️ 拠点を強化 {formatMan(a.upgradeCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canDevelop && (
@@ -300,10 +442,23 @@ function ActionBar() {
           🌱 地域育成 {formatMan(a.developCost)}
         </button>
       )}
+      {isHuman && phase === 'action' && a.canInvestDX && (
+        <button type="button" onClick={investDX} className={ghost}>
+          💻 DX化 Lv{a.dxLevel + 1} {formatMan(a.dxCost)}
+        </button>
+      )}
+      {isHuman && phase === 'action' && (
+        <button
+          type="button"
+          onClick={toggleSaas}
+          className={a.saas ? primary : ghost}
+          title="ビジネスマッチングSaaS：取引額+20% / 買掛金利息を軽減 / 補助金UP"
+        >
+          {a.saas ? '🔗 SaaS加入中' : `🔗 SaaS加入 ${formatMan(a.saasFee)}/T`}
+        </button>
+      )}
 
-      <span className="min-w-0 flex-1 truncate text-sm text-smoke-gray">
-        {me?.isCpu && phase !== 'gameover' ? `🤖 ${me.name} 思考中…` : message}
-      </span>
+      <span className="min-w-0 flex-1" />
 
       <button
         type="button"
@@ -314,6 +469,28 @@ function ActionBar() {
         ターン終了 ▶
       </button>
     </footer>
+  );
+}
+
+/** マップ上部に大きく表示する最新メッセージ。手番の出来事を見逃さないよう目立たせる。 */
+function MessageBanner() {
+  const phase = useGameStore((s) => s.phase);
+  const players = useGameStore((s) => s.players);
+  const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
+  const message = useGameStore((s) => s.message);
+  const me = players[currentPlayerIndex];
+  const text =
+    me?.isCpu && phase !== 'gameover' ? `🤖 ${me.name} 思考中…` : message;
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
+      <p
+        key={text}
+        className="animate-pop-in max-w-xl rounded-pop border-2 border-finance-gold/50 bg-blueberry-700/95 px-5 py-2 text-center text-sm font-bold text-off-white shadow-pop-lg"
+      >
+        {text}
+      </p>
+    </div>
   );
 }
 
@@ -340,7 +517,7 @@ function EconomyGauge() {
 }
 
 /** タイトル画面。ゲーム開始までマップ上に重ねる。 */
-function TitleOverlay() {
+function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
   const startGame = useGameStore((s) => s.startGame);
   const loadGame = useGameStore((s) => s.loadGame);
   const hasSavedGame = useGameStore((s) => s.hasSavedGame);
@@ -360,9 +537,9 @@ function TitleOverlay() {
       </h1>
       <p className="mt-2 font-display text-2xl text-candy-pink">フィン鉄</p>
       <p className="mt-5 max-w-md text-center text-sm leading-relaxed text-off-white/90">
-        日本全国を巡り、銀行支店を買収・経営して
+        中小企業の社長として全国に出店し、取引を広げて
         <br />
-        地域経済を育て、資産日本一を目指せ！
+        会社を育て、資産日本一を目指せ！
       </p>
       <div className="mt-8 flex flex-col items-center gap-3">
         <button
@@ -381,9 +558,16 @@ function TitleOverlay() {
             📂 つづきから
           </button>
         )}
+        <button
+          type="button"
+          onClick={onShowGuide}
+          className="rounded-pop bg-blueberry-600 px-8 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+        >
+          📖 遊び方
+        </button>
       </div>
       <p className="mt-6 rounded-full bg-blueberry-600/70 px-4 py-1 font-data text-[11px] text-smoke-gray">
-        あなた + CPU銀行 3行 ／ 100ターン or 総資産1億円で決着
+        あなた + ライバル社長 3人 ／ 100ターン or 総資産1億円で決着
       </p>
     </div>
   );
@@ -519,6 +703,117 @@ function VolumeSlider({
         className="w-full accent-finance-gold"
       />
     </label>
+  );
+}
+
+/** 都市情報ポップアップ（設計書 3-2）。駅クリックで表示。 */
+function CityPopup() {
+  const cityId = useGameStore((s) => s.inspectCityId);
+  const branches = useGameStore((s) => s.branches);
+  const develop = useGameStore((s) => s.develop);
+  const players = useGameStore((s) => s.players);
+  const inspectCity = useGameStore((s) => s.inspectCity);
+  if (!cityId) return null;
+  const city = CITY_BY_ID[cityId];
+  if (!city) return null;
+
+  const branch = branches[cityId];
+  const owner = branch
+    ? players.find((p) => p.id === branch.ownerId)
+    : undefined;
+  const spec = branch ? BRANCH_SPECS[branch.level] : null;
+  const dev = develop[cityId] ?? 0;
+  const info = CITY_TYPE_INFO[city.type];
+  const revPct = Math.round((info.revenueMult - 1) * 100);
+  const revTag = revPct === 0 ? '±0%' : `${revPct > 0 ? '+' : ''}${revPct}%`;
+  const buildCost = Math.round(BRANCH_SPECS[1].cost * info.buildMult);
+
+  return (
+    <div className="pointer-events-auto absolute left-1/2 top-3 w-72 -translate-x-1/2 animate-pop-in rounded-pop border-2 border-finance-gold/70 bg-blueberry-700 p-4 shadow-pop-lg">
+      <div className="mb-2 flex items-start justify-between">
+        <div>
+          <h3 className="font-display text-lg text-off-white">{city.name}</h3>
+          <span className="flex items-center gap-1.5 text-[11px] text-candy-teal">
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-full"
+              style={{
+                backgroundColor: CITY_TYPE_CSS[city.type],
+                boxShadow: `0 0 6px ${CITY_TYPE_CSS[city.type]}99`,
+              }}
+            />
+            {CITY_TYPE_LABEL[city.type]}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => inspectCity(null)}
+          className="rounded-full bg-blueberry-600 px-2 py-0.5 text-smoke-gray transition hover:text-off-white"
+        >
+          ✕
+        </button>
+      </div>
+
+      {/* 都市タイプの常時効果（色の意味） */}
+      <div className="mb-2 flex items-center justify-between rounded-pop bg-blueberry-600/60 px-3 py-1.5 text-[11px]">
+        <span className="text-smoke-gray">{info.effect}</span>
+        <span
+          className="font-data font-bold"
+          style={{
+            color: revPct > 0 ? '#5fd97a' : revPct < 0 ? '#ff5d7a' : '#9aa0c8',
+          }}
+        >
+          収益 {revTag}
+        </span>
+      </div>
+
+      <div className="rounded-pop bg-blueberry-600 px-3 py-2 text-sm">
+        {branch && spec ? (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: owner?.color }}
+                />
+                {owner?.name ?? '—'}
+              </span>
+              <span className="font-data text-finance-gold">
+                Lv{branch.level} {spec.name}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center justify-between text-xs text-smoke-gray">
+              <span>収益 / 取引額</span>
+              <span className="font-data">
+                {formatMan(spec.revenue)} / {formatMan(spec.fee)}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-between text-xs text-smoke-gray">
+            <span>未出店（ここに出店できる）</span>
+            <span className="font-data text-finance-gold">
+              出店費 {formatMan(buildCost)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-smoke-gray">
+        <span>
+          人口指数{' '}
+          <span className="font-data text-off-white">{city.population}</span>
+        </span>
+        <span>
+          産業活力{' '}
+          <span className="font-data text-off-white">{city.industryIndex}</span>
+        </span>
+        {dev > 0 && (
+          <span className="col-span-2 text-leaf-green">
+            地域育成 {'🌱'.repeat(Math.min(dev, 3))} (+{dev * 15}% 収益)
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

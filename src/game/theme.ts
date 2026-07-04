@@ -30,6 +30,7 @@ export const HEX = {
   mapGround: 0x141a2e,
   financeGold: 0xffd44d,
   telegraphBlue: 0x3dc6ff,
+  candyTeal: 0x36d6c3,
   marketRed: 0xff5d7a,
   offWhite: 0xf3f1ff,
   smokeGray: 0x9aa0c8,
@@ -42,6 +43,13 @@ export const CITY_TYPE_COLOR: Record<string, number> = {
   urban: 0x3dc6ff, // 都市
   agriculture: 0x5fd97a, // 農業地域
   rural: 0xffae3d, // 過疎地域
+};
+
+/** 都市タイプごとのノード配色（CSS 文字列版・凡例の色見本用）。 */
+export const CITY_TYPE_CSS: Record<string, string> = {
+  urban: '#3dc6ff',
+  agriculture: '#5fd97a',
+  rural: '#ffae3d',
 };
 
 /** 都市タイプの日本語ラベル。 */
