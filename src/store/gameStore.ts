@@ -15,6 +15,9 @@ import { storage } from '@/lib/persist';
 /** 到着時にイベントカードを引く確率（手数料を払うマスを除く）。 */
 const EVENT_CHANCE = 0.4;
 
+/** 目的地に到着したときのボーナス（1000万）。 */
+const DESTINATION_BONUS = 10_000_000;
+
 /** セーブデータの localStorage キーと、保存する状態のスナップショット型。 */
 const SAVE_KEY = 'fintetsu:save';
 type SavedGame = {
@@ -24,6 +27,8 @@ type SavedGame = {
   branches: Record<string, Branch>;
   economy: EconomyLevel;
   develop: Record<string, number>;
+  destination: string | null;
+  destinationBonus: number;
 };
 
 /**
@@ -42,6 +47,11 @@ const VICTORY_ASSETS = 100_000_000; // 特殊勝利：総資産1億円
 const DEVELOP_COST = 1_000_000;
 /** 産業育成 1 段ごとの収益ブースト（+15%）。 */
 const DEVELOP_BONUS = 0.15;
+
+/** 借入（借金）の利率。新ラウンドの頭ごとに残高が +10% 増える。 */
+const DEBT_INTEREST_RATE = 0.1;
+/** 支店買収のプレミアム倍率（評価額 × 2 で敵対的買収）。 */
+const ACQUISITION_MULTIPLIER = 2;
 
 export type EconomyLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -76,6 +86,17 @@ function makePlayers(): Player[] {
     cash: START_CASH,
     debt: 0,
   }));
+}
+
+/**
+ * 目的地としてふさわしい都市をランダムに1つ選ぶ。
+ * `exclude` に渡した都市 id（現在の目的地・到着したプレイヤーの位置など）は除外する。
+ */
+function pickRandomDestination(exclude: string[] = []): string {
+  const excluded = new Set(exclude);
+  const pool = CITIES.filter((c) => !excluded.has(c.id));
+  const candidates = pool.length > 0 ? pool : CITIES;
+  return candidates[Math.floor(Math.random() * candidates.length)].id;
 }
 
 /** プレイヤーの総資産 = 現金 − 借入 + 支店評価額。 */
@@ -116,6 +137,10 @@ export type GameStore = {
   economy: EconomyLevel;
   /** 都市 id -> 地域育成（産業育成）の段数。収益ブースト。 */
   develop: Record<string, number>;
+  /** 現在の目的地（都市 id）。到着でボーナスを獲得し、新しい目的地に切り替わる。 */
+  destination: string | null;
+  /** 目的地到着時のボーナス額（円）。 */
+  destinationBonus: number;
   /** 到着時に引いたイベントカード（演出中のみ非 null）。 */
   activeCard: EventCard | null;
   /** 直近の出来事（ステータス表示用）。 */
@@ -132,6 +157,8 @@ export type GameStore = {
   completeMove: () => void;
   buildBranch: () => void;
   upgradeBranch: () => void;
+  /** 現在地の他プレイヤーの支店を買収する（評価額 × 2 で敵対的買収）。 */
+  acquireBranch: () => void;
   /** 現在地の自支店に地域育成（産業育成）を行う。 */
   developCity: () => void;
   /** 引いたイベントカードの効果を適用し、行動フェーズへ進む。 */
@@ -157,9 +184,11 @@ export type GameStore = {
     canBuild: boolean;
     canUpgrade: boolean;
     canDevelop: boolean;
+    canAcquire: boolean;
     buildCost: number;
     upgradeCost: number;
     developCost: number;
+    acquireCost: number;
   };
 };
 
@@ -174,6 +203,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   branches: {},
   economy: 3,
   develop: {},
+  destination: pickRandomDestination(PLAYER_SEED.map((p) => p.position)),
+  destinationBonus: DESTINATION_BONUS,
   activeCard: null,
   message: 'サイコロを振って移動しよう',
   winnerId: null,
@@ -204,7 +235,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   completeMove: () => {
-    const { phase, pendingMove, players, currentPlayerIndex, branches } = get();
+    const {
+      phase,
+      pendingMove,
+      players,
+      currentPlayerIndex,
+      branches,
+      destination,
+      destinationBonus,
+    } = get();
     if (phase !== 'moving' || !pendingMove) return;
     const dest = pendingMove.dest;
     const me = players[currentPlayerIndex];
@@ -227,6 +266,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
       });
       const owner = players.find((p) => p.id === branch.ownerId);
       message = `${me.name} は ${cityName} で利用料 ${formatMan(fee)} を ${owner?.name ?? ''} に支払った`;
+    }
+
+    // 目的地に到着したらボーナスを獲得し、次の目的地を新たに選ぶ（イベントカードは引かない）
+    const arrivedAtDestination = dest === destination;
+    if (arrivedAtDestination) {
+      players2 = players2.map((p) =>
+        p.id === me.id ? { ...p, cash: p.cash + destinationBonus } : p,
+      );
+      const nextDestination = pickRandomDestination([dest]);
+      message = `🎯 ${me.name} が目的地 ${cityName} に到着！ボーナス ${formatMan(destinationBonus)}`;
+      set({
+        players: players2,
+        pendingMove: null,
+        phase: 'action',
+        destination: nextDestination,
+        message,
+      });
+      return;
     }
 
     // 手数料マス以外では一定確率でイベントカードを引く（イベントマス相当）
@@ -349,6 +406,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
+  acquireBranch: () => {
+    const { phase, players, currentPlayerIndex, branches } = get();
+    if (phase !== 'action') return;
+    const me = players[currentPlayerIndex];
+    const cid = me.position;
+    const b = branches[cid];
+    if (!b || b.ownerId === me.id) return; // 他プレイヤーの支店のみ買収可
+    const price = branchValue(b.level) * ACQUISITION_MULTIPLIER;
+    if (me.cash < price) return;
+    const owner = players.find((p) => p.id === b.ownerId);
+    const cityName = CITY_BY_ID[cid]?.name ?? cid;
+    set({
+      // 買い手は買収額を支払い、旧所有者はその全額を受け取る
+      players: players.map((p) => {
+        if (p.id === me.id) return { ...p, cash: p.cash - price };
+        if (p.id === b.ownerId) return { ...p, cash: p.cash + price };
+        return p;
+      }),
+      // 所有権が同レベルのまま買い手へ移る
+      branches: { ...branches, [cid]: { ownerId: me.id, level: b.level } },
+      message: `${me.name} は ${cityName} の ${owner?.name ?? ''} の支店を ${formatMan(price)} で買収！`,
+    });
+  },
+
   endTurn: () => {
     const {
       phase,
@@ -358,6 +439,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turn,
       economy,
       develop,
+      destination,
+      destinationBonus,
     } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
@@ -373,32 +456,57 @@ export const useGameStore = create<GameStore>((set, get) => ({
         );
       }
     }
-    const players2 = players.map((p, i) =>
-      i === currentPlayerIndex ? { ...p, cash: p.cash + revenue } : p,
-    );
+
+    // 借入（借金）処理：手番プレイヤーのみ収益回収・自動返済・不足分の借入を行う
+    let borrowed = 0;
+    const players2 = players.map((p, i) => {
+      if (i !== currentPlayerIndex) return p;
+      let cash = p.cash + revenue;
+      let debt = p.debt;
+      // 借入があり現金があれば自動返済（min(現金, 借入)）
+      if (debt > 0 && cash > 0) {
+        const repay = Math.min(cash, debt);
+        cash -= repay;
+        debt -= repay;
+      }
+      // 現金がマイナスなら不足分を借入に振り替え（現金は 0）
+      if (cash < 0) {
+        borrowed = -cash;
+        debt += borrowed;
+        cash = 0;
+      }
+      return { ...p, cash, debt };
+    });
 
     const nextIndex = (currentPlayerIndex + 1) % players2.length;
     const nextTurn = nextIndex === 0 ? turn + 1 : turn;
 
     // 新しいラウンドの頭で景気がランダムに変動（不況↔好況）
     let nextEconomy = economy;
+    let players3 = players2;
     if (nextIndex === 0) {
       const drift = Math.floor(Math.random() * 3) - 1; // -1 / 0 / +1
       nextEconomy = clampEconomy(economy + drift);
+      // 借入残高に利息を付ける（+10%）
+      players3 = players2.map((p) =>
+        p.debt > 0
+          ? { ...p, debt: Math.round(p.debt * (1 + DEBT_INTEREST_RATE)) }
+          : p,
+      );
     }
 
     // 勝敗判定
-    const argmax = players2.reduce((best, p) =>
+    const argmax = players3.reduce((best, p) =>
       assetsOf(p, branches) > assetsOf(best, branches) ? p : best,
     );
-    const richReached = players2.find(
+    const richReached = players3.find(
       (p) => assetsOf(p, branches) >= VICTORY_ASSETS,
     );
 
     if (nextTurn > MAX_TURN) {
       storage.remove(SAVE_KEY);
       set({
-        players: players2,
+        players: players3,
         phase: 'gameover',
         winnerId: argmax.id,
         message: `ゲーム終了！ 勝者は ${argmax.name}`,
@@ -408,7 +516,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (richReached) {
       storage.remove(SAVE_KEY);
       set({
-        players: players2,
+        players: players3,
         phase: 'gameover',
         winnerId: richReached.id,
         message: `${richReached.name} が総資産1億円を達成！`,
@@ -419,20 +527,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // 安定点（次プレイヤーの roll 直前）で自動セーブ
     storage.setJSON(SAVE_KEY, {
       turn: nextTurn,
-      players: players2,
+      players: players3,
       currentPlayerIndex: nextIndex,
       branches,
       economy: nextEconomy,
       develop,
+      destination,
+      destinationBonus,
     } satisfies SavedGame);
 
-    const next = players2[nextIndex];
+    const next = players3[nextIndex];
     const econMsg =
       nextEconomy !== economy
         ? `［景気${nextEconomy > economy ? '上昇' : '悪化'}→${economyLabel(nextEconomy)}］ `
         : '';
+    const borrowMsg =
+      borrowed > 0
+        ? `💸 ${me.name} は不足分 ${formatMan(borrowed)} を借入 `
+        : '';
     set({
-      players: players2,
+      players: players3,
       currentPlayerIndex: nextIndex,
       turn: nextTurn,
       economy: nextEconomy,
@@ -440,9 +554,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       options: [],
       phase: 'roll',
       message:
-        (revenue > 0
+        borrowMsg +
+        ((revenue > 0
           ? `${me.name} は収益 ${formatMan(revenue)} を獲得 → ${next.name} の番`
-          : `${next.name} の番`) + (econMsg ? ` ${econMsg}` : ''),
+          : `${next.name} の番`) +
+          (econMsg ? ` ${econMsg}` : '')),
     });
   },
 
@@ -458,6 +574,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       branches: {},
       economy: 3,
       develop: {},
+      destination: pickRandomDestination(PLAYER_SEED.map((p) => p.position)),
+      destinationBonus: DESTINATION_BONUS,
       activeCard: null,
       message: 'サイコロを振って移動しよう',
       winnerId: null,
@@ -465,8 +583,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }),
 
   saveGame: () => {
-    const { turn, players, currentPlayerIndex, branches, economy, develop } =
-      get();
+    const {
+      turn,
+      players,
+      currentPlayerIndex,
+      branches,
+      economy,
+      develop,
+      destination,
+      destinationBonus,
+    } = get();
     const snapshot: SavedGame = {
       turn,
       players,
@@ -474,6 +600,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       branches,
       economy,
       develop,
+      destination,
+      destinationBonus,
     };
     storage.setJSON(SAVE_KEY, snapshot);
     set({ message: '💾 セーブしました' });
@@ -482,6 +610,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   loadGame: () => {
     const saved = storage.getJSON<SavedGame>(SAVE_KEY);
     if (!saved) return false;
+    // 旧セーブデータ（目的地なし）を読み込んだ場合は新規に目的地を選ぶ
+    const destination =
+      saved.destination ??
+      pickRandomDestination(saved.players.map((p) => p.position));
     // 移動・選択・カードなどの一時状態はクリアし、安定した roll から再開
     set({
       turn: saved.turn,
@@ -490,6 +622,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       branches: saved.branches,
       economy: saved.economy,
       develop: saved.develop,
+      destination,
+      destinationBonus: saved.destinationBonus ?? DESTINATION_BONUS,
       phase: 'roll',
       dice: null,
       options: [],
@@ -525,22 +659,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
         canBuild: false,
         canUpgrade: false,
         canDevelop: false,
+        canAcquire: false,
         buildCost: 0,
         upgradeCost: 0,
         developCost: 0,
+        acquireCost: 0,
       };
     }
     const b = branches[p.position];
     const buildCost = BRANCH_SPECS[1].cost;
     const upCost = b ? upgradeCost(b.level) : 0;
     const ownsHere = !!b && b.ownerId === p.id;
+    const enemyHere = !!b && b.ownerId !== p.id;
+    const acquireCost = enemyHere
+      ? branchValue(b!.level) * ACQUISITION_MULTIPLIER
+      : 0;
     return {
       canBuild: !b && p.cash >= buildCost,
       canUpgrade: ownsHere && b!.level < MAX_BRANCH_LEVEL && p.cash >= upCost,
       canDevelop: ownsHere && p.cash >= DEVELOP_COST,
+      canAcquire: enemyHere && p.cash >= acquireCost,
       buildCost,
       upgradeCost: upCost,
       developCost: DEVELOP_COST,
+      acquireCost,
     };
   },
 }));

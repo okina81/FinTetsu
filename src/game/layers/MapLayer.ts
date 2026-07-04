@@ -32,6 +32,10 @@ export class MapLayer {
     string,
     Phaser.GameObjects.Graphics
   >();
+  /** 目的地マーカー（パルスするゴールドのリング）。 */
+  private destinationRing?: Phaser.GameObjects.Graphics;
+  /** 直近に描画した目的地（変化検知用）。 */
+  private lastDestination?: string | null;
   private unsubscribe?: () => void;
 
   /** ノード半径（密な大型ボード向けに小さめ）。 */
@@ -51,9 +55,11 @@ export class MapLayer {
     this.drawLabels();
 
     this.refreshOwnedRoutes(useGameStore.getState());
-    this.unsubscribe = useGameStore.subscribe((s) =>
-      this.refreshOwnedRoutes(s),
-    );
+    this.refreshDestination(useGameStore.getState());
+    this.unsubscribe = useGameStore.subscribe((s) => {
+      this.refreshOwnedRoutes(s);
+      this.refreshDestination(s);
+    });
   }
 
   private drawJapan(): void {
@@ -142,6 +148,36 @@ export class MapLayer {
     }
   }
 
+  /** 目的地マーカーを更新する（変化したときだけ描き直す）。 */
+  private refreshDestination(s: GameStore): void {
+    if (s.destination === this.lastDestination) return;
+    this.lastDestination = s.destination;
+
+    this.destinationRing?.destroy();
+    this.destinationRing = undefined;
+    if (!s.destination) return;
+
+    const city = CITY_BY_ID[s.destination];
+    if (!city) return;
+
+    const ring = this.scene.add.graphics({ x: city.x, y: city.y });
+    ring.lineStyle(3, HEX.financeGold, 1);
+    ring.strokeCircle(0, 0, 28);
+    this.applyGlow(ring, HEX.financeGold, 4);
+    this.container.add(ring);
+    this.destinationRing = ring;
+
+    this.scene.tweens.add({
+      targets: ring,
+      scale: { from: 0.85, to: 1.2 },
+      alpha: { from: 1, to: 0.55 },
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.inOut',
+    });
+  }
+
   /** 全ノードを 1 枚の Graphics にバッチ描画（350駅でも軽量）。 */
   private drawNodes(): void {
     const g = this.scene.add.graphics();
@@ -198,6 +234,10 @@ export class MapLayer {
     this.labels.forEach((t) => t.destroy());
     this.ownedRouteGfxById.forEach((g) => g.destroy());
     this.ownedRouteGfxById.clear();
+    if (this.destinationRing) {
+      this.scene.tweens.killTweensOf(this.destinationRing);
+      this.destinationRing.destroy();
+    }
     this.container.destroy();
   }
 }

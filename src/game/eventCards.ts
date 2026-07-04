@@ -113,6 +113,107 @@ export const EVENT_DECK: EventCard[] = [
     description: '過疎地域が活気づく（過疎地域の収益UP）',
     effect: { kind: 'cityDevelop', cityType: 'rural', delta: 1 },
   },
+  // 🎴 チャンス（追加）
+  {
+    id: 'ipo-success',
+    category: 'chance',
+    title: '配下企業がIPO成功',
+    description: 'IPO手数料を獲得（+250万）',
+    effect: { kind: 'cash', amount: 2_500_000 },
+  },
+  {
+    id: 'stock-dividend',
+    category: 'chance',
+    title: '株価上昇で配当増',
+    description: '保有株の配当が急増（+350万）',
+    effect: { kind: 'cash', amount: 3_500_000 },
+  },
+  {
+    id: 'infrastructure-boom',
+    category: 'chance',
+    title: 'インフラ整備事業入札成功',
+    description: '大型案件を受注（+450万）',
+    effect: { kind: 'cash', amount: 4_500_000 },
+  },
+  {
+    id: 'export-expansion',
+    category: 'chance',
+    title: '為替円安で輸出好調',
+    description: '輸出企業向け融資が好況（景気+1）',
+    effect: { kind: 'economy', delta: 1 },
+  },
+  // 💀 ハプニング（追加）
+  {
+    id: 'cyberattack',
+    category: 'happening',
+    title: 'サイバー攻撃被害',
+    description: 'システム復旧に巨額費用（-400万）',
+    effect: { kind: 'cash', amount: -4_000_000 },
+  },
+  {
+    id: 'credit-event',
+    category: 'happening',
+    title: '大型融資先が経営危機',
+    description: '貸し倒れリスク急増で損失計上（-350万）',
+    effect: { kind: 'cash', amount: -3_500_000 },
+  },
+  {
+    id: 'recession',
+    category: 'happening',
+    title: 'リセッション局面突入',
+    description: '景気が大きく冷え込む（景気-2）',
+    effect: { kind: 'economy', delta: -2 },
+  },
+  {
+    id: 'rate-hike',
+    category: 'happening',
+    title: '日銀が急速に金利引き上げ',
+    description: '金利上昇で企業負債が増加（景気-1）',
+    effect: { kind: 'economy', delta: -1 },
+  },
+  // 🏙️ 地域経済（追加）
+  {
+    id: 'semiconductor-boom',
+    category: 'regional',
+    title: '半導体需要が急増',
+    description: '工業都市の収益が爆発的に増加（工業都市の収益UP）',
+    effect: { kind: 'cityDevelop', cityType: 'industrial', delta: 1 },
+  },
+  {
+    id: 'furusato-tax-boom',
+    category: 'regional',
+    title: 'ふるさと納税が急増',
+    description: '農村地域が資金獲得（過疎地域の収益UP）',
+    effect: { kind: 'cityDevelop', cityType: 'rural', delta: 1 },
+  },
+  {
+    id: 'financial-hub',
+    category: 'regional',
+    title: '金融都市の国際競争力強化',
+    description: 'グローバル金融センターとしての地位向上（金融都市の収益UP）',
+    effect: { kind: 'cityDevelop', cityType: 'financial', delta: 1 },
+  },
+  {
+    id: 'tourism-downturn',
+    category: 'regional',
+    title: '観光地の不景気',
+    description: 'インバウンド減少で観光都市が苦境に（観光都市の収益DOWN）',
+    effect: { kind: 'cityDevelop', cityType: 'tourism', delta: -1 },
+  },
+  {
+    id: 'regional-bank-merger',
+    category: 'regional',
+    title: '地銀再編による統合',
+    description: 'M&Aで金融都市の効率化が進む（金融都市の収益DOWN）',
+    effect: { kind: 'cityDevelop', cityType: 'financial', delta: -1 },
+  },
+  {
+    id: 'agriculture-innovation',
+    category: 'regional',
+    title: 'スマート農業の実用化',
+    description: '農業技術革新で農業都市が飛躍（農業都市の収益UP）',
+    effect: { kind: 'cityDevelop', cityType: 'agriculture', delta: 1 },
+  },
 ];
 
 /** デッキからランダムに 1 枚引く。 */

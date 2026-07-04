@@ -58,3 +58,29 @@ export function reachableDestinations(
   walk(start, null, steps, [start]);
   return [...found.entries()].map(([dest, path]) => ({ dest, path }));
 }
+
+/**
+ * from から to までの最短距離（歩数）を BFS で求める。
+ * 到達不能（孤立ノード等）の場合は Infinity を返す。
+ * 目的地システムで CPU が「目的地に近づく移動先」を選ぶために使う。
+ */
+export function shortestDistance(from: string, to: string): number {
+  if (from === to) return 0;
+  const visited = new Set<string>([from]);
+  let frontier = [from];
+  let steps = 0;
+  while (frontier.length > 0) {
+    steps++;
+    const next: string[] = [];
+    for (const node of frontier) {
+      for (const neighbor of ADJ[node] ?? []) {
+        if (visited.has(neighbor)) continue;
+        if (neighbor === to) return steps;
+        visited.add(neighbor);
+        next.push(neighbor);
+      }
+    }
+    frontier = next;
+  }
+  return Infinity;
+}

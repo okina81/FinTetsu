@@ -51,6 +51,7 @@ export default function App() {
           <span className="rounded-full bg-blueberry-600 px-3 py-1 font-data text-smoke-gray">
             ターン <span className="text-off-white">{turn}</span>/{MAX_TURN}
           </span>
+          <DestinationBadge />
           <EconomyGauge />
           <button
             type="button"
@@ -193,6 +194,11 @@ function PlayerCard({
       <div className="font-data text-[11px] text-smoke-gray">
         現金 {formatMan(cashAnim)}
       </div>
+      {player.debt > 0 && (
+        <div className="font-data text-[11px] text-market-red">
+          借入 {formatMan(player.debt)}
+        </div>
+      )}
     </div>
   );
 }
@@ -261,6 +267,7 @@ function ActionBar() {
   const buildBranch = useGameStore((s) => s.buildBranch);
   const upgradeBranch = useGameStore((s) => s.upgradeBranch);
   const developCity = useGameStore((s) => s.developCity);
+  const acquireBranch = useGameStore((s) => s.acquireBranch);
   const actionAt = useGameStore((s) => s.actionAt);
 
   const me = players[currentPlayerIndex];
@@ -300,6 +307,11 @@ function ActionBar() {
           🌱 地域育成 {formatMan(a.developCost)}
         </button>
       )}
+      {isHuman && phase === 'action' && a.canAcquire && (
+        <button type="button" onClick={acquireBranch} className={ghost}>
+          🏦 買収 {formatMan(a.acquireCost)}
+        </button>
+      )}
 
       <span className="min-w-0 flex-1 truncate text-sm text-smoke-gray">
         {me?.isCpu && phase !== 'gameover' ? `🤖 ${me.name} 思考中…` : message}
@@ -314,6 +326,21 @@ function ActionBar() {
         ターン終了 ▶
       </button>
     </footer>
+  );
+}
+
+/** 現在の目的地バッジ（到着でボーナス獲得、達成すると次の目的地に切り替わる）。 */
+function DestinationBadge() {
+  const destination = useGameStore((s) => s.destination);
+  const destinationBonus = useGameStore((s) => s.destinationBonus);
+  const cityName = destination
+    ? (CITY_BY_ID[destination]?.name ?? destination)
+    : '—';
+  return (
+    <span className="rounded-full bg-blueberry-600 px-3 py-1 font-data text-smoke-gray">
+      🎯 目的地: <span className="text-off-white">{cityName}</span>{' '}
+      <span className="text-finance-gold">{formatMan(destinationBonus)}</span>
+    </span>
   );
 }
 

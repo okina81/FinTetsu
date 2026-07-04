@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useGameStore, MAX_TURN, economyMultiplier } from './gameStore';
-import { BRANCH_SPECS } from '@/game/branchSpec';
+import { BRANCH_SPECS, branchValue } from '@/game/branchSpec';
 import { EVENT_DECK } from '@/game/eventCards';
 import { CITIES } from '@/game/mapData';
+import { storage } from '@/lib/persist';
 
 const s = () => useGameStore.getState();
 
@@ -282,6 +283,187 @@ describe('gameStore — イベントカード', () => {
   });
 });
 
+describe('gameStore — 目的地', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('初期状態でランダムな目的地が設定される', () => {
+    expect(s().destination).not.toBeNull();
+    expect(CITIES.some((c) => c.id === s().destination)).toBe(true);
+    expect(s().destinationBonus).toBe(10_000_000);
+  });
+
+  it('目的地に到着するとボーナスを獲得し、新しい目的地に切り替わる（イベントは引かない）', () => {
+    s().reset();
+    const destCity = CITIES.find((c) => c.id !== 'osaka')!;
+    useGameStore.setState({
+      phase: 'moving',
+      destination: destCity.id,
+      pendingMove: { dest: destCity.id, path: ['osaka', destCity.id] },
+    });
+    const before = s().players[0].cash;
+
+    s().completeMove();
+
+    expect(s().players[0].cash).toBe(before + 10_000_000);
+    expect(s().phase).toBe('action');
+    expect(s().activeCard).toBeNull();
+    expect(s().destination).not.toBe(destCity.id);
+    expect(s().destination).not.toBeNull();
+  });
+
+  it('目的地の都市に他人の支店があれば、手数料とボーナスの両方が発生する', () => {
+    s().reset();
+    const destCity = CITIES.find((c) => c.id !== 'osaka')!;
+    useGameStore.setState({
+      phase: 'moving',
+      destination: destCity.id,
+      branches: { [destCity.id]: { ownerId: 'p2', level: 2 } },
+      pendingMove: { dest: destCity.id, path: ['osaka', destCity.id] },
+    });
+    const p1Before = s().players[0].cash;
+    const p2Before = s().players[1].cash;
+    const fee = BRANCH_SPECS[2].fee;
+
+    s().completeMove();
+
+    expect(s().players[0].cash).toBe(p1Before - fee + 10_000_000);
+    expect(s().players[1].cash).toBe(p2Before + fee);
+    expect(s().phase).toBe('action');
+  });
+});
+
+describe('gameStore — 借金', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('endTurn で現金がマイナスなら不足分が借入に振り替わる（現金は0）', () => {
+    useGameStore.setState({
+      phase: 'action',
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, cash: -300_000, debt: 0 } : p,
+      ),
+    });
+    s().endTurn();
+    const p1 = s().players.find((p) => p.id === 'p1')!;
+    // 支店なしなので収益 0。不足分 30万が借入に。
+    expect(p1.cash).toBe(0);
+    expect(p1.debt).toBe(300_000);
+  });
+
+  it('新ラウンドの頭で借入残高に利息（+10%）が付く', () => {
+    // 最終プレイヤー(index3)の endTurn で nextIndex === 0 になる → 全員に利息
+    useGameStore.setState({
+      phase: 'action',
+      currentPlayerIndex: 3,
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, debt: 1_000_000 } : p,
+      ),
+    });
+    s().endTurn();
+    const p1 = s().players.find((p) => p.id === 'p1')!;
+    expect(p1.debt).toBe(1_100_000);
+  });
+
+  it('endTurn で借金があり現金があれば自動返済する', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p1', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, cash: 100_000, debt: 200_000 } : p,
+      ),
+    });
+    const revenue = BRANCH_SPECS[3].revenue; // 25万（普通景気）
+    s().endTurn();
+    const p1 = s().players.find((p) => p.id === 'p1')!;
+    // 現金 10万 + 収益 25万 = 35万。借入 20万を全額返済 → 現金 15万・借入 0。
+    expect(p1.debt).toBe(0);
+    expect(p1.cash).toBe(100_000 + revenue - 200_000);
+  });
+
+  it('総資産は借入を差し引く', () => {
+    useGameStore.setState({
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, debt: 500_000 } : p,
+      ),
+    });
+    expect(s().totalAssets('p1')).toBe(3_000_000 - 500_000);
+  });
+});
+
+describe('gameStore — 支店買収', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('他人の支店を買収すると所有権が移り、買収額が旧所有者へ移る', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { tokyo: { ownerId: 'p2', level: 2 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'tokyo', cash: 10_000_000 } : p,
+      ),
+    });
+    const price = branchValue(2) * 2;
+    const p1Before = s().players.find((p) => p.id === 'p1')!.cash;
+    const p2Before = s().players.find((p) => p.id === 'p2')!.cash;
+
+    s().acquireBranch();
+
+    expect(s().branches.tokyo).toEqual({ ownerId: 'p1', level: 2 });
+    expect(s().players.find((p) => p.id === 'p1')!.cash).toBe(p1Before - price);
+    expect(s().players.find((p) => p.id === 'p2')!.cash).toBe(p2Before + price);
+  });
+
+  it('自分の支店は買収できない', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { tokyo: { ownerId: 'p1', level: 2 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'tokyo' } : p,
+      ),
+    });
+    const before = s().players.find((p) => p.id === 'p1')!.cash;
+    s().acquireBranch();
+    expect(s().branches.tokyo).toEqual({ ownerId: 'p1', level: 2 });
+    expect(s().players.find((p) => p.id === 'p1')!.cash).toBe(before);
+  });
+
+  it('現金不足では買収できない', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { tokyo: { ownerId: 'p2', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'tokyo', cash: 100_000 } : p,
+      ),
+    });
+    s().acquireBranch();
+    expect(s().branches.tokyo.ownerId).toBe('p2');
+  });
+
+  it('actionAt：他人の支店の上では canAcquire が立つ', () => {
+    useGameStore.setState({
+      branches: { tokyo: { ownerId: 'p2', level: 2 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'tokyo', cash: 10_000_000 } : p,
+      ),
+    });
+    const a = s().actionAt('p1');
+    expect(a.canAcquire).toBe(true);
+    expect(a.acquireCost).toBe(branchValue(2) * 2);
+    expect(a.canBuild).toBe(false);
+  });
+
+  it('actionAt：自分の支店/未所有では canAcquire は立たない', () => {
+    useGameStore.setState({
+      branches: { tokyo: { ownerId: 'p1', level: 2 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'tokyo' } : p,
+      ),
+    });
+    expect(s().actionAt('p1').canAcquire).toBe(false);
+  });
+});
+
 describe('gameStore — セーブ / ロード', () => {
   beforeEach(() => s().reset());
   afterEach(() => {
@@ -289,19 +471,25 @@ describe('gameStore — セーブ / ロード', () => {
     vi.restoreAllMocks();
   });
 
-  it('saveGame → loadGame で局面を復元し roll から再開する', () => {
+  it('saveGame → loadGame で局面を復元し roll から再開する（借入も保持）', () => {
     useGameStore.setState({
       turn: 7,
       economy: 5,
       currentPlayerIndex: 2,
       branches: { osaka: { ownerId: 'p1', level: 3 } },
       develop: { osaka: 2 },
+      destination: 'fukuoka',
+      destinationBonus: 10_000_000,
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, debt: 750_000 } : p,
+      ),
     });
     s().saveGame();
 
     s().reset(); // 一旦まっさら
     expect(s().turn).toBe(1);
     expect(s().branches.osaka).toBeUndefined();
+    expect(s().players.find((p) => p.id === 'p1')!.debt).toBe(0);
 
     expect(s().loadGame()).toBe(true);
     expect(s().turn).toBe(7);
@@ -309,7 +497,31 @@ describe('gameStore — セーブ / ロード', () => {
     expect(s().currentPlayerIndex).toBe(2);
     expect(s().branches.osaka).toEqual({ ownerId: 'p1', level: 3 });
     expect(s().develop.osaka).toBe(2);
+    expect(s().destination).toBe('fukuoka');
+    expect(s().destinationBonus).toBe(10_000_000);
+    expect(s().players.find((p) => p.id === 'p1')!.debt).toBe(750_000);
     expect(s().phase).toBe('roll');
+  });
+
+  it('目的地なしの旧セーブデータを読み込んでもクラッシュせず目的地が補われる', () => {
+    s().reset();
+    useGameStore.setState({ turn: 3 });
+    const rest = s();
+    // 旧形式（destination / destinationBonus フィールドなし）を模したスナップショットを直接保存
+    const legacySave = {
+      turn: rest.turn,
+      players: rest.players,
+      currentPlayerIndex: rest.currentPlayerIndex,
+      branches: rest.branches,
+      economy: rest.economy,
+      develop: rest.develop,
+    };
+    storage.setJSON('fintetsu:save', legacySave);
+
+    expect(() => s().loadGame()).not.toThrow();
+    expect(s().loadGame()).toBe(true);
+    expect(s().destination).not.toBeNull();
+    expect(typeof s().destinationBonus).toBe('number');
   });
 
   it('hasSavedGame / clearSavedGame', () => {
