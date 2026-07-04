@@ -100,7 +100,11 @@ describe('gameStore — 1マスずつの移動操作', () => {
     s().rollDice();
     const next = s().reachableNow()[0].path[1];
     const far = CITIES.find(
-      (c) => c.id !== 'tokyo' && !s().reachableNow().some((o) => o.dest === c.id),
+      (c) =>
+        c.id !== 'tokyo' &&
+        !s()
+          .reachableNow()
+          .some((o) => o.dest === c.id),
     )!;
     s().moveStep(far.id); // 隣接していないので拒否
     expect(s().pendingSteps).toHaveLength(0);
@@ -252,6 +256,101 @@ describe('gameStore — 支店経済', () => {
     });
     s().sellBranch('osaka');
     expect(s().branches.osaka).toBeTruthy();
+  });
+});
+
+describe('gameStore — 拠点買収（M&A）', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  /** 買収額 = 時価（marketValue）× プレミアム 1.5 倍。 */
+  const acquireCost = (level: 1 | 2 | 3 | 4 | 5, economy: 1 | 3 | 5 = 3) =>
+    Math.round(marketValue(level, economy) * 1.5);
+
+  it('actionAt：他社拠点に立つと canAcquire / acquireCost が入る', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p2', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'osaka', cash: 100_000_000 } : p,
+      ),
+    });
+    const a = s().actionAt('p1');
+    expect(a.canAcquire).toBe(true);
+    expect(a.acquireCost).toBe(acquireCost(3));
+  });
+
+  it('acquireBranch：買い手は現金を払い、売り手に全額入り、所有権が同レベルで移る', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p2', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'osaka', cash: 100_000_000 } : p,
+      ),
+    });
+    const price = s().actionAt('p1').acquireCost;
+    const buyerBefore = s().players[0].cash;
+    const sellerBefore = s().players[1].cash;
+
+    s().acquireBranch();
+
+    expect(s().branches.osaka).toEqual({ ownerId: 'p1', level: 3 });
+    expect(s().players[0].cash).toBe(buyerBefore - price);
+    expect(s().players[1].cash).toBe(sellerBefore + price);
+  });
+
+  it('acquireBranch：自分の拠点は買収できない', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p1', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'osaka', cash: 100_000_000 } : p,
+      ),
+    });
+    s().acquireBranch();
+    expect(s().branches.osaka).toEqual({ ownerId: 'p1', level: 3 });
+  });
+
+  it('acquireBranch：現金が足りなければ買収できない', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p2', level: 3 } },
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'osaka', cash: 1_000 } : p,
+      ),
+    });
+    expect(s().actionAt('p1').canAcquire).toBe(false);
+    s().acquireBranch();
+    expect(s().branches.osaka).toEqual({ ownerId: 'p2', level: 3 });
+    expect(s().players[0].cash).toBe(1_000);
+  });
+
+  it('acquireBranch：倒産済みプレイヤーの拠点は買収対象にならない（倒産で拠点は失われるため通常は存在しないが、念のためガード）', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p2', level: 3 } },
+      players: s().players.map((p) => {
+        if (p.id === 'p1')
+          return { ...p, position: 'osaka', cash: 100_000_000 };
+        if (p.id === 'p2') return { ...p, bankrupt: true };
+        return p;
+      }),
+    });
+    expect(s().actionAt('p1').canAcquire).toBe(false);
+    s().acquireBranch();
+    expect(s().branches.osaka).toEqual({ ownerId: 'p2', level: 3 });
+  });
+
+  it('acquireBranch：拠点のない土地では何もしない', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: {},
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, position: 'osaka', cash: 100_000_000 } : p,
+      ),
+    });
+    s().acquireBranch();
+    expect(s().branches.osaka).toBeUndefined();
   });
 });
 

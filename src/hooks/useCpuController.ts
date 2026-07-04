@@ -115,9 +115,12 @@ function pickMove(s: Store): MoveOption | null {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+/** CPU が買収を検討する対象拠点レベルの下限（育った主力店舗以上のみ狙う）。 */
+const ACQUIRE_MIN_LEVEL = 3;
+
 /**
  * CPU の到着後行動（v0.5）：資金バッファを残しつつ、
- * 出店 → 強化 → DX投資 → 地域育成の順で投資する。
+ * 買収 → 出店 → 強化 → DX投資 → 地域育成の順で投資する。
  * 拠点網が育ったら経営支援SaaS に加入する（固定費に見合うため）。
  */
 function decideAction(s: Store): void {
@@ -127,6 +130,7 @@ function decideAction(s: Store): void {
     (b) => b.ownerId === me.id,
   ).length;
   const afford = (cost: number) => me.cash - cost >= CASH_RESERVE;
+  const here = s.branches[me.position];
 
   // 拠点が育つほど SaaS（マッチング上乗せ・利息軽減・補助金UP）の元が取れる
   if (!a.saas && myBranches >= 3 && me.cash > 3_000_000) {
@@ -136,6 +140,18 @@ function decideAction(s: Store): void {
   // 資金繰りが厳しいときは固定費を切る
   if (a.saas && me.cash < 1_000_000) {
     s.toggleSaas();
+    return;
+  }
+
+  // 育った他社拠点は M&A で奪う（資金に余裕があり、確率判定を通れば）
+  if (
+    a.canAcquire &&
+    here &&
+    here.level >= ACQUIRE_MIN_LEVEL &&
+    afford(a.acquireCost) &&
+    Math.random() < 0.6
+  ) {
+    s.acquireBranch();
     return;
   }
 
