@@ -398,11 +398,15 @@ export type GameStore = {
   started: boolean;
   /** 情報ポップアップで表示中の都市 id。 */
   inspectCityId: string | null;
+  /** マップ上でマウスホバー中の都市 id（経路プレビューの強調に使う）。 */
+  hoverCityId: string | null;
 
   // --- アクション ---
   startGame: () => void;
   /** 都市情報ポップアップを開く / 閉じる。 */
   inspectCity: (cityId: string | null) => void;
+  /** マップのホバー都市を設定（GameScene から）。 */
+  setHoverCity: (cityId: string | null) => void;
   rollDice: () => void;
   chooseDestination: (dest: string) => void;
   completeMove: () => void;
@@ -474,6 +478,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   winnerId: null,
   started: false,
   inspectCityId: null,
+  hoverCityId: null,
 
   startGame: () => {
     const dest = pickDestination('tokyo');
@@ -485,6 +490,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   inspectCity: (cityId) => set({ inspectCityId: cityId }),
+
+  setHoverCity: (cityId) => {
+    if (get().hoverCityId !== cityId) set({ hoverCityId: cityId });
+  },
 
   rollDice: () => {
     const { phase, players, currentPlayerIndex } = get();

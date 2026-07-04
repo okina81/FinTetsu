@@ -52,7 +52,6 @@ export class MapLayer {
   private static readonly LOD_ZOOM = 0.95;
   /** これより長い区間はフェリー航路として破線描画する（px）。 */
   private static readonly FERRY_LEN = 300;
-  private static readonly LAND_FILL = 0x101b2e;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -116,8 +115,9 @@ export class MapLayer {
   }
 
   private drawJapan(): void {
+    // 陸地：海より明るい面で塗り、日本のシルエットがひと目で読めるようにする
     const land = this.scene.add.graphics();
-    land.fillStyle(MapLayer.LAND_FILL, 0.92);
+    land.fillStyle(HEX.landFill, 1);
     for (const ring of JAPAN_PATHS) {
       this.tracePath(land, ring);
       land.fillPath();
@@ -126,7 +126,7 @@ export class MapLayer {
     this.container.add(land);
 
     const coast = this.scene.add.graphics();
-    coast.lineStyle(1.5, HEX.telegraphBlue, 0.5);
+    coast.lineStyle(2, HEX.telegraphBlue, 0.65);
     for (const ring of JAPAN_PATHS) {
       this.tracePath(coast, ring);
       coast.closePath();
@@ -144,15 +144,16 @@ export class MapLayer {
     for (let i = 1; i < ring.length; i++) gfx.lineTo(ring[i][0], ring[i][1]);
   }
 
-  /** 全路線を 1 枚にまとめて描き、ネオングロウを付与する。 */
+  /**
+   * 全路線を 1 枚にまとめて描く。鉄道地図式の「暗い縁取り＋明るい芯」の
+   * 2 パスで、ノードの色（産業タイプ）と混ざらずに線路として読める。
+   */
   private drawRoutes(): void {
-    // 陸路（実線・ネオン）
     const gfx = this.scene.add.graphics();
-    gfx.lineStyle(4, HEX.telegraphBlue, 0.22);
+    gfx.lineStyle(5, HEX.routeCasing, 0.9); // 縁取り（陸から浮かせる）
     this.strokeAllRoutes(gfx);
-    gfx.lineStyle(1.6, HEX.telegraphBlue, 0.9);
+    gfx.lineStyle(2, HEX.routeCore, 0.95); // 芯（明るいスチールブルー）
     this.strokeAllRoutes(gfx);
-    this.applyGlow(gfx, HEX.telegraphBlue, 3);
     this.routeGfx = gfx;
     this.container.add(gfx);
 
@@ -264,14 +265,14 @@ export class MapLayer {
     const r = MapLayer.NODE_RADIUS;
     for (const c of CITIES) {
       const color = CITY_TYPE_COLOR[c.type] ?? HEX.offWhite;
-      g.fillStyle(HEX.midnightNavy, 0.9);
-      g.fillCircle(c.x, c.y, r);
-      g.lineStyle(2, color, 1);
-      g.strokeCircle(c.x, c.y, r);
+      // 暗い縁取り → タイプ色のベタ塗り → 白ハイライトで「駅」として際立たせる
+      g.fillStyle(HEX.routeCasing, 1);
+      g.fillCircle(c.x, c.y, r + 2);
       g.fillStyle(color, 1);
-      g.fillCircle(c.x, c.y, r * 0.45);
+      g.fillCircle(c.x, c.y, r);
+      g.fillStyle(0xffffff, 0.9);
+      g.fillCircle(c.x, c.y, r * 0.32);
     }
-    this.applyGlow(g, HEX.telegraphBlue, 1.2);
     this.nodesGfx = g;
     this.container.add(g);
   }
@@ -284,14 +285,14 @@ export class MapLayer {
     const r = MapLayer.NODE_RADIUS;
     for (const c of CITIES) {
       const major = (c.population ?? 0) >= MapLayer.LABEL_POP;
-      const t = this.scene.add.text(c.x, c.y + r + 3, c.name, {
+      const t = this.scene.add.text(c.x, c.y + r + 4, c.name, {
         fontFamily: FONTS.sans,
-        fontSize: major ? '13px' : '11px',
-        color: major ? '#f3f1ff' : '#c9cdf0',
+        fontSize: major ? '14px' : '12px',
+        color: major ? '#ffffff' : '#d8ddf5',
         fontStyle: major ? 'bold' : 'normal',
       });
       t.setOrigin(0.5, 0);
-      t.setShadow(0, 0, '#0a0e1a', 5, true, true);
+      t.setShadow(0, 1, '#060a16', 6, true, true);
       this.container.add(t);
       if (major) {
         this.labels.push(t);

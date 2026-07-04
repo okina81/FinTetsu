@@ -8,7 +8,7 @@
 /** CSS 文字列カラー（#RRGGBB） */
 export const COLORS = {
   midnightNavy: '#1b1d3a', // ベース：ブルーベリー
-  mapGround: '#141a2e', // マップ地：マップ背景（ネオン映え）
+  mapGround: '#0a1022', // マップ地：海（陸とのコントラストを出すため暗く）
   financeGold: '#ffd44d', // 資産・金額・強調
   telegraphBlue: '#3dc6ff', // 路線・プレイヤー1
   marketRed: '#ff5d7a', // 警告・マイナス・イベント
@@ -27,7 +27,10 @@ export const PLAYER_COLORS = [
 /** Phaser 用 number カラー（0xRRGGBB） */
 export const HEX = {
   midnightNavy: 0x1b1d3a,
-  mapGround: 0x141a2e,
+  mapGround: 0x0a1022, // 海
+  landFill: 0x25335a, // 陸（海より明るくして地形を読ませる）
+  routeCasing: 0x0a0e1a, // 路線の縁取り（暗）
+  routeCore: 0xa8c6ee, // 路線の芯（明・スチールブルー）
   financeGold: 0xffd44d,
   telegraphBlue: 0x3dc6ff,
   candyTeal: 0x36d6c3,

@@ -8,6 +8,7 @@ import {
   DEVELOP_BONUS,
 } from '@/store/gameStore';
 import { arrivalBonus } from '@/game/destination';
+import { sendMapCommand } from '@/game/mapControl';
 import { useCpuController } from '@/hooks/useCpuController';
 import { useAudio } from '@/hooks/useAudio';
 import { useSettingsStore, GAME_SPEEDS } from '@/store/settingsStore';
@@ -101,6 +102,7 @@ export default function App() {
           <div className="pointer-events-none absolute right-3 top-3 rounded-pop bg-blueberry-700/80 px-3 py-1.5 text-[11px] text-smoke-gray">
             🖱️ ドラッグ:移動 ／ ホイール:ズーム ／ 駅クリック:情報
           </div>
+          <MapControls />
           <MessageBanner />
           <CityPopup />
         </main>
@@ -513,6 +515,57 @@ function MessageBanner() {
       >
         {text}
       </p>
+    </div>
+  );
+}
+
+/** マップ操作ボタン（ズーム・現在地へ・目的地へ）。マップ右下に重ねる。 */
+function MapControls() {
+  const destination = useGameStore((s) => s.destination);
+  const btn =
+    'flex h-9 w-9 items-center justify-center rounded-pop bg-blueberry-700/90 text-base font-bold text-off-white shadow-pop transition hover:bg-blueberry-600 hover:brightness-110 active:translate-y-0.5';
+  return (
+    <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
+      <button
+        type="button"
+        aria-label="ズームイン"
+        title="ズームイン"
+        className={btn}
+        onClick={() => sendMapCommand({ type: 'zoom', delta: 1 })}
+      >
+        ＋
+      </button>
+      <button
+        type="button"
+        aria-label="ズームアウト"
+        title="ズームアウト"
+        className={btn}
+        onClick={() => sendMapCommand({ type: 'zoom', delta: -1 })}
+      >
+        −
+      </button>
+      <button
+        type="button"
+        aria-label="自分の現在地へ"
+        title="自分の現在地へ"
+        className={btn}
+        onClick={() => sendMapCommand({ type: 'centerPlayer' })}
+      >
+        📍
+      </button>
+      {destination && (
+        <button
+          type="button"
+          aria-label="目的地へ"
+          title="目的地へ"
+          className={btn}
+          onClick={() =>
+            sendMapCommand({ type: 'centerCity', cityId: destination })
+          }
+        >
+          🎯
+        </button>
+      )}
     </div>
   );
 }
