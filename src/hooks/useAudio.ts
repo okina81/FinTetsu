@@ -24,8 +24,8 @@ export function useAudio(): void {
       if (prev.phase !== next.phase) {
         if (next.phase === 'event' && next.activeCard) {
           sfx.event(next.activeCard.category);
-        } else if (prev.phase === 'moving' && next.phase === 'action') {
-          if (next.message.includes('利用料')) sfx.fee();
+        } else if (prev.phase === 'move' && next.phase === 'action') {
+          if (next.message.includes('取引')) sfx.fee();
           else sfx.arrive();
         } else if (next.phase === 'gameover') {
           sfx.win();

@@ -18,6 +18,26 @@ const ADJ: Record<string, string[]> = (() => {
   return adj;
 })();
 
+/** 隣接駅の一覧。 */
+export function neighborsOf(cityId: string): string[] {
+  return ADJ[cityId] ?? [];
+}
+
+/**
+ * from から to へ 1 歩で移動できるか。直前にいた駅（cameFrom）への
+ * 即時引き返しは禁止。ただし行き止まり（隣接が 1 つだけ）なら戻れる。
+ */
+export function canStep(
+  from: string,
+  to: string,
+  cameFrom: string | null,
+): boolean {
+  const neighbors = neighborsOf(from);
+  if (!neighbors.includes(to)) return false;
+  if (to === cameFrom && neighbors.length > 1) return false;
+  return true;
+}
+
 export type MoveOption = {
   /** 到達する都市 id。 */
   dest: string;
@@ -30,11 +50,13 @@ export type MoveOption = {
  *
  * - 各ステップで隣接ノードへ進む。
  * - 直前にいたノードへは引き返せない（行き止まりを除く一般的なボードゲーム挙動）。
+ * - `cameFrom` を渡すと最初の 1 歩にも引き返し禁止を適用する（移動途中用）。
  * - 同一都市へ複数経路がある場合は最初に見つかった経路を採用する。
  */
 export function reachableDestinations(
   start: string,
   steps: number,
+  cameFrom: string | null = null,
 ): MoveOption[] {
   const found = new Map<string, string[]>();
 
@@ -48,15 +70,67 @@ export function reachableDestinations(
       if (node !== start && !found.has(node)) found.set(node, path);
       return;
     }
-    const neighbors = ADJ[node] ?? [];
-    for (const next of neighbors) {
-      if (next === prev) continue; // 即時引き返し禁止
+    for (const next of neighborsOf(node)) {
+      if (!canStep(node, next, prev)) continue;
       walk(next, node, remaining - 1, [...path, next]);
     }
   };
 
-  walk(start, null, steps, [start]);
+  walk(start, cameFrom, steps, [start]);
   return [...found.entries()].map(([dest, path]) => ({ dest, path }));
+}
+
+/**
+ * start から goal への最短経路（BFS、[start, ..., goal]）。
+ * `cameFrom` を渡すと最初の 1 歩に引き返し禁止を適用する。
+ * 到達不能（または start === goal）なら null。
+ */
+export function shortestPath(
+  start: string,
+  goal: string,
+  cameFrom: string | null = null,
+): string[] | null {
+  if (start === goal) return null;
+  const prevOf = new Map<string, string>();
+  const queue: string[] = [start];
+  prevOf.set(start, '');
+
+  while (queue.length > 0) {
+    const node = queue.shift()!;
+    for (const next of neighborsOf(node)) {
+      if (node === start && !canStep(start, next, cameFrom)) continue;
+      if (prevOf.has(next)) continue;
+      prevOf.set(next, node);
+      if (next === goal) {
+        const path = [goal];
+        let cur = goal;
+        while (cur !== start) {
+          cur = prevOf.get(cur)!;
+          path.unshift(cur);
+        }
+        return path;
+      }
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+/**
+ * おまかせ移動の次の 1 歩：goal へ向かう最短経路上の隣接駅を返す。
+ * 経路が無い場合（引き返し禁止で詰み等）は進める隣接駅のどれかを返す。
+ */
+export function nextStepToward(
+  start: string,
+  goal: string,
+  cameFrom: string | null = null,
+): string | null {
+  const path = shortestPath(start, goal, cameFrom);
+  if (path && path.length >= 2) return path[1];
+  const fallback = neighborsOf(start).filter((n) =>
+    canStep(start, n, cameFrom),
+  );
+  return fallback[0] ?? null;
 }
 
 /**

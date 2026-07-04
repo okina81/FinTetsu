@@ -1,19 +1,24 @@
 import { useSettingsStore } from '@/store/settingsStore';
 
 /**
- * 生成型アンビエント BGM（音源ファイル不要）。
+ * 生成型ポップ BGM（音源ファイル不要）。
  *
- * 低音のパッド和音をゆっくり進行させ、その上に淡いアルペジオを重ねる。
- * 音量は settingsStore の master × bgm を購読してリアルタイム反映。
+ * 128 BPM・C メジャーの王道進行（C → G → Am → F）を 4 小節ループで演奏する。
+ * 8 分音符のステップシーケンサ方式で、
+ *   - 四つ打ちキック＋オフビートのハイハット（ノイズ）
+ *   - オクターブで弾むベース
+ *   - 裏拍のコードスタブ
+ *   - ペンタトニックの明るいメロディ
+ * を重ねる。音量は settingsStore の master × bgm を購読してリアルタイム反映。
  * AudioContext はユーザー操作後に start() すること。
  */
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let chordTimer: ReturnType<typeof setInterval> | null = null;
-let arpTimer: ReturnType<typeof setInterval> | null = null;
+let stepTimer: ReturnType<typeof setInterval> | null = null;
 let unsub: (() => void) | null = null;
 let running = false;
+let noiseBuf: AudioBuffer | null = null;
 
 function audioCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -28,7 +33,7 @@ function audioCtx(): AudioContext | null {
   return ctx;
 }
 
-/** BGM の実効ゲイン（控えめに：アンビエントとして主張しすぎない）。 */
+/** BGM の実効ゲイン（控えめに：BGM として主張しすぎない）。 */
 export function bgmGain(masterVol: number, bgmVol: number): number {
   return (
     Math.max(0, Math.min(1, masterVol)) *
@@ -48,51 +53,127 @@ function applyVolume() {
   );
 }
 
-const A2 = 110;
-const semi = (base: number, n: number) => base * Math.pow(2, n / 12);
-// ゆったりした 4 和音の進行（Am - F - C - G 風）
-const PROGRESSION = [
-  [0, 7, 12], // Am
-  [-4, 3, 8], // F
-  [3, 10, 15], // C
-  [-2, 5, 10], // G
-];
-let chordIndex = 0;
+const BPM = 128;
+/** 8 分音符 1 個の長さ（秒）。 */
+const STEP_SEC = 60 / BPM / 2;
 
-function playChord(root: number[]) {
-  const c = audioCtx();
+const C3 = 130.81;
+const semi = (base: number, n: number) => base * Math.pow(2, n / 12);
+
+/** 王道ポップ進行（C → G → Am → F）。ルートは C3 基準の半音オフセット。 */
+const BARS: Array<{ root: number; chord: number[] }> = [
+  { root: 0, chord: [0, 4, 7] }, // C
+  { root: 7, chord: [7, 11, 14] }, // G
+  { root: 9, chord: [9, 12, 16] }, // Am
+  { root: 5, chord: [5, 9, 12] }, // F
+];
+
+/**
+ * メロディ（32 ステップ = 4 小節、C メジャーペンタ中心・C5 基準の半音）。
+ * null は休符。跳ねるようなポップフレーズ。
+ */
+const MELODY: Array<number | null> = [
+  // C
+  0, null, 4, null, 7, null, 4, 7,
+  // G
+  9, null, 7, 4, 2, null, 4, null,
+  // Am
+  0, null, 4, 7, 9, null, 12, null,
+  // F
+  9, 7, null, 4, 2, null, 0, null,
+];
+
+let step = 0;
+
+/** 単音（エンベロープ付き）。 */
+function voice(
+  freq: number,
+  t0: number,
+  dur: number,
+  type: OscillatorType,
+  vol: number,
+) {
+  const c = ctx;
   if (!c || !master) return;
-  const t0 = c.currentTime;
-  root.forEach((n, i) => {
-    const osc = c.createOscillator();
-    const g = c.createGain();
-    osc.type = i === 0 ? 'sine' : 'triangle';
-    osc.frequency.value = semi(A2, n);
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(0.25, t0 + 1.2);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 5.0);
-    osc.connect(g).connect(master!);
-    osc.start(t0);
-    osc.stop(t0 + 5.2);
-  });
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g).connect(master);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
 }
 
-function playArpNote() {
-  const c = audioCtx();
+/** キック：ピッチが急降下するサイン波。 */
+function kick(t0: number) {
+  const c = ctx;
   if (!c || !master) return;
-  const chord = PROGRESSION[chordIndex];
-  const n = chord[Math.floor(Math.random() * chord.length)] + 24; // 2 オクターブ上
-  const t0 = c.currentTime;
   const osc = c.createOscillator();
   const g = c.createGain();
   osc.type = 'sine';
-  osc.frequency.value = semi(A2, n);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.05);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
-  osc.connect(g).connect(master!);
+  osc.frequency.setValueAtTime(130, t0);
+  osc.frequency.exponentialRampToValueAtTime(45, t0 + 0.11);
+  g.gain.setValueAtTime(0.9, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.13);
+  osc.connect(g).connect(master);
   osc.start(t0);
-  osc.stop(t0 + 1.5);
+  osc.stop(t0 + 0.15);
+}
+
+/** ハイハット：短いノイズバースト。 */
+function hat(t0: number, vol = 0.14) {
+  const c = ctx;
+  if (!c || !master) return;
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.06), c.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const src = c.createBufferSource();
+  src.buffer = noiseBuf;
+  const hp = c.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 6500;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.05);
+  src.connect(hp).connect(g).connect(master);
+  src.start(t0);
+}
+
+/** 1 ステップ（8 分音符）分のパートをまとめて発音する。 */
+function playStep() {
+  const c = ctx;
+  if (!c || !master) return;
+  const t0 = c.currentTime + 0.02;
+  const bar = BARS[Math.floor(step / 8) % BARS.length];
+  const inBar = step % 8;
+
+  // 四つ打ちキック（各拍頭）＋オフビートのハット
+  if (inBar % 2 === 0) kick(t0);
+  else hat(t0);
+
+  // ベース：ルートとオクターブ上を交互に弾ませる
+  const bassSemi = bar.root + (inBar % 4 === 2 ? 12 : 0);
+  voice(semi(C3, bassSemi), t0, STEP_SEC * 0.9, 'triangle', 0.5);
+
+  // コードスタブ：2・4 拍の裏で軽く
+  if (inBar === 3 || inBar === 7) {
+    for (const n of bar.chord) {
+      voice(semi(C3, n + 12), t0, STEP_SEC * 1.2, 'square', 0.08);
+    }
+  }
+
+  // メロディ（C5 帯・スクエアのチップチューン風）
+  const m = MELODY[step % MELODY.length];
+  if (m != null) {
+    voice(semi(C3, m + 24), t0, STEP_SEC * 1.6, 'square', 0.16);
+  }
+
+  step = (step + 1) % MELODY.length;
 }
 
 export function startBgm(): void {
@@ -103,21 +184,16 @@ export function startBgm(): void {
   master.connect(c.destination);
   applyVolume();
   running = true;
-  chordIndex = 0;
-  playChord(PROGRESSION[0]);
-  chordTimer = setInterval(() => {
-    chordIndex = (chordIndex + 1) % PROGRESSION.length;
-    playChord(PROGRESSION[chordIndex]);
-  }, 5000);
-  arpTimer = setInterval(playArpNote, 1250);
+  step = 0;
+  playStep();
+  stepTimer = setInterval(playStep, STEP_SEC * 1000);
   // 音量設定の変更に追従
   unsub = useSettingsStore.subscribe(applyVolume);
 }
 
 export function stopBgm(): void {
-  if (chordTimer) clearInterval(chordTimer);
-  if (arpTimer) clearInterval(arpTimer);
-  chordTimer = arpTimer = null;
+  if (stepTimer) clearInterval(stepTimer);
+  stepTimer = null;
   unsub?.();
   unsub = null;
   if (master && ctx) {

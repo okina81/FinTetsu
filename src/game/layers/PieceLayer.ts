@@ -11,9 +11,10 @@ import { sfx } from '@/audio/sfx';
  *
  * Zustand ストアを購読し：
  *   - 各プレイヤーのコマを現在地に描画
- *   - select フェーズでは移動先候補をゴールドのリングでハイライト
- *   - moving フェーズでは pendingMove の経路に沿ってコマを Tween 移動し、
- *     完了後に store.completeMove() を呼ぶ
+ *   - move フェーズでは pendingSteps（1 マスずつの移動キュー）を順に
+ *     Tween 再生し、1 歩ごとに store.commitStep() で確定する
+ *   - ハイライトはトグル ON（highlightOn）のときだけ、残り歩数ちょうどで
+ *     到達できる駅と経路プレビューをゴールドで表示する
  */
 export class PieceLayer {
   private scene: Phaser.Scene;
@@ -21,9 +22,9 @@ export class PieceLayer {
 
   /** プレイヤーごとのコマ。 */
   private readonly tokenById = new Map<string, Phaser.GameObjects.Container>();
-  /** 移動先ハイライトのリング。 */
+  /** 移動先ハイライトのリング・経路プレビュー。 */
   private highlights: Phaser.GameObjects.Graphics[] = [];
-  /** 支店マーカー（所有者色のリング＋レベルピップ）。 */
+  /** 拠点マーカー（所有者色のリング＋レベルピップ）。 */
   private branchMarkers: Phaser.GameObjects.GameObject[] = [];
   /** ストア購読解除関数。 */
   private unsubscribe?: () => void;
@@ -32,6 +33,8 @@ export class PieceLayer {
 
   private static readonly TOKEN_RADIUS = 11;
   private static readonly STEP_MS = 320;
+  /** おまかせ長押し（早送り）中のアニメ速度倍率。 */
+  private static readonly FAST_FORWARD = 2.6;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -75,20 +78,35 @@ export class PieceLayer {
         const city = CITY_BY_ID[p.position];
         if (!token || !city) return;
         const off = this.tokenOffset(i, s.players.length);
-        token.setPosition(city.x + off.x, city.y + off.y);
+        const tx = city.x + off.x;
+        const ty = city.y + off.y;
+        if (token.x === tx && token.y === ty) return;
+        // move フェーズ中の現在プレイヤー（stepBack 等）は滑らかに戻す
+        if (s.phase === 'move' && i === s.currentPlayerIndex) {
+          this.scene.tweens.killTweensOf(token);
+          this.scene.tweens.add({
+            targets: token,
+            x: tx,
+            y: ty,
+            duration: 200,
+            ease: 'Sine.inOut',
+          });
+        } else {
+          token.setPosition(tx, ty);
+        }
       });
     }
 
     this.drawBranches(s);
     this.drawHighlights(s);
 
-    // moving フェーズ：未処理の pendingMove があればアニメーション開始
-    if (s.phase === 'moving' && s.pendingMove && !this.animating) {
-      this.animateMove(s.pendingMove.path);
+    // move フェーズ：移動キューがあれば 1 歩ずつアニメーション
+    if (s.phase === 'move' && s.pendingSteps.length > 0 && !this.animating) {
+      this.animateStep(s.pendingSteps[0]);
     }
   }
 
-  /** 所有支店を、所有者色のリング＋レベルピップで都市に描く。 */
+  /** 所有拠点を、所有者色のリング＋レベルピップで都市に描く。 */
   private drawBranches(s: GameStore): void {
     this.clearBranches();
     const colorOf = (ownerId: string) => {
@@ -135,23 +153,28 @@ export class PieceLayer {
   }
 
   /**
-   * 移動先候補をゴールドのリングでハイライト（パルス付き）＋経路プレビュー。
-   * 経路は全候補分を薄く敷き、ホバー中の候補だけ太く光らせる
-   * （どの道を通るかがひと目で分かる）。
+   * ハイライト表示（トグル ON のときだけ）。移動キューが空で、人間の
+   * move フェーズ中に、残り歩数ちょうどで到達できる駅と経路プレビューを
+   * ゴールドで表示する。ホバー中の候補は経路を太く光らせる。
    */
   private drawHighlights(s: GameStore): void {
     this.clearHighlights();
-    if (s.phase !== 'select') return;
+    if (!s.highlightOn || s.phase !== 'move') return;
+    if (s.pendingSteps.length > 0 || this.animating) return;
+    if (s.players[s.currentPlayerIndex]?.isCpu) return;
+
+    const options = s.reachableNow();
+    if (options.length === 0) return;
 
     // 経路プレビュー（全候補・薄め）
     const paths = this.scene.add.graphics();
     paths.lineStyle(2, HEX.financeGold, 0.3);
-    for (const opt of s.options) this.strokePath(paths, opt.path);
+    for (const opt of options) this.strokePath(paths, opt.path);
     this.container.add(paths);
     this.highlights.push(paths);
 
     // ホバー中の候補：経路を太く・明るく
-    const hovered = s.options.find((o) => o.dest === s.hoverCityId);
+    const hovered = options.find((o) => o.dest === s.hoverCityId);
     if (hovered) {
       const hot = this.scene.add.graphics();
       hot.lineStyle(7, 0x0a0e1a, 0.6);
@@ -163,7 +186,7 @@ export class PieceLayer {
       this.highlights.push(hot);
     }
 
-    for (const opt of s.options) {
+    for (const opt of options) {
       const city = CITY_BY_ID[opt.dest];
       if (!city) continue;
       const isHover = opt.dest === s.hoverCityId;
@@ -206,51 +229,45 @@ export class PieceLayer {
     this.highlights = [];
   }
 
-  /** path（cityId 列）に沿って現在プレイヤーのコマを Tween 移動する。 */
-  private animateMove(path: string[]): void {
+  /** 移動キューの先頭 1 歩をアニメーションし、完了時に確定する。 */
+  private animateStep(cityId: string): void {
     const store = useGameStore.getState();
-    const player = store.players[store.currentPlayerIndex];
+    const idx = store.currentPlayerIndex;
+    const player = store.players[idx];
     const token = this.tokenById.get(player.id);
-    if (!token || path.length < 2) {
-      store.completeMove();
+    const city = CITY_BY_ID[cityId];
+    if (!token || !city) {
+      store.commitStep();
       return;
     }
 
     this.animating = true;
     this.clearHighlights();
 
-    const idx = store.currentPlayerIndex;
     const off = this.tokenOffset(idx, store.players.length);
     const color = Phaser.Display.Color.HexStringToColor(player.color).color;
-    // path[0] は現在地。1 個目以降を順に辿る。
-    const segments = path.slice(1).map((cid) => {
-      const c = CITY_BY_ID[cid];
-      return { x: c.x + off.x, y: c.y + off.y };
-    });
+    const speed =
+      (useSettingsStore.getState().gameSpeed || 1) *
+      (store.fastForward ? PieceLayer.FAST_FORWARD : 1);
 
-    // 各セグメントを 1 区間ずつ Tween し、最後に completeMove を呼ぶ。
-    // （tweens.chain に依存せず、確実に完了コールバックを発火させる）
-    const step = (i: number) => {
-      if (i >= segments.length) {
+    sfx.step(); // 1 マスごとの軽いチック
+    this.scene.tweens.add({
+      targets: token,
+      x: city.x + off.x,
+      y: city.y + off.y,
+      duration: PieceLayer.STEP_MS / speed,
+      ease: 'Sine.inOut',
+      onComplete: () => {
         this.animating = false;
-        const last = segments[segments.length - 1];
-        this.arrivalEffect(last.x, last.y, color);
-        this.bounceToken(token);
-        useGameStore.getState().completeMove();
-        return;
-      }
-      const speed = useSettingsStore.getState().gameSpeed || 1;
-      sfx.step(); // 1 マスごとの軽いチック
-      this.scene.tweens.add({
-        targets: token,
-        x: segments[i].x,
-        y: segments[i].y,
-        duration: PieceLayer.STEP_MS / speed,
-        ease: 'Sine.inOut',
-        onComplete: () => step(i + 1),
-      });
-    };
-    step(0);
+        useGameStore.getState().commitStep();
+        const after = useGameStore.getState();
+        // 残り歩数 0 → 到着（フェーズが move から抜けた）
+        if (after.phase !== 'move') {
+          this.arrivalEffect(city.x + off.x, city.y + off.y, color);
+          this.bounceToken(token);
+        }
+      },
+    });
   }
 
   /** 到着エフェクト：プレイヤー色のリングが弾けて消える。 */

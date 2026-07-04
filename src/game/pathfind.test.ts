@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { reachableDestinations } from './pathfind';
+import {
+  reachableDestinations,
+  graphDistance,
+  neighborsOf,
+  canStep,
+  shortestPath,
+  nextStepToward,
+} from './pathfind';
 import { ROUTES, CITIES } from './mapData';
 
 /** 実マップ（約350駅の近接グラフ）に対する到達計算の検証。 */
@@ -35,9 +42,63 @@ describe('reachableDestinations', () => {
     expect(dests).not.toContain(hub.id);
   });
 
+  it('cameFrom を渡すと最初の 1 歩にも引き返し禁止が効く', () => {
+    const neigh = [...adjacency(hub.id)];
+    const from = neigh[0];
+    const dests = reachableDestinations(hub.id, 1, from).map((o) => o.dest);
+    expect(dests).not.toContain(from);
+  });
+
   it('連結グラフでは歩数を増やすと到達先が広がる', () => {
     const one = reachableDestinations(hub.id, 1).length;
     const three = reachableDestinations(hub.id, 3).length;
     expect(three).toBeGreaterThanOrEqual(one);
+  });
+});
+
+describe('canStep / neighborsOf', () => {
+  it('隣接駅へは進め、非隣接駅へは進めない', () => {
+    const neigh = [...adjacency(hub.id)];
+    expect(canStep(hub.id, neigh[0], null)).toBe(true);
+    const far = CITIES.find(
+      (c) => c.id !== hub.id && !adjacency(hub.id).has(c.id),
+    )!;
+    expect(canStep(hub.id, far.id, null)).toBe(false);
+  });
+
+  it('直前にいた駅へは引き返せない（分岐がある場合）', () => {
+    const neigh = [...adjacency(hub.id)];
+    expect(canStep(hub.id, neigh[0], neigh[0])).toBe(false);
+  });
+
+  it('行き止まり（隣接 1 駅）では戻れる', () => {
+    const deadEnd = CITIES.find((c) => adjacency(c.id).size === 1);
+    if (!deadEnd) return; // マップに行き止まりが無ければスキップ
+    const only = neighborsOf(deadEnd.id)[0];
+    expect(canStep(deadEnd.id, only, only)).toBe(true);
+  });
+});
+
+describe('shortestPath / nextStepToward / graphDistance', () => {
+  const goal = CITIES.find((c) => graphDistance(hub.id, c.id) >= 3)!;
+
+  it('shortestPath は [start, ..., goal] を返す', () => {
+    const path = shortestPath(hub.id, goal.id)!;
+    expect(path[0]).toBe(hub.id);
+    expect(path[path.length - 1]).toBe(goal.id);
+    for (let i = 1; i < path.length; i++) {
+      expect(adjacency(path[i - 1]).has(path[i])).toBe(true);
+    }
+  });
+
+  it('nextStepToward は最短経路の次の駅を返す', () => {
+    const path = shortestPath(hub.id, goal.id)!;
+    expect(nextStepToward(hub.id, goal.id)).toBe(path[1]);
+  });
+
+  it('graphDistance は最短経路長と一致する', () => {
+    const path = shortestPath(hub.id, goal.id)!;
+    expect(graphDistance(hub.id, goal.id)).toBe(path.length - 1);
+    expect(graphDistance(hub.id, hub.id)).toBe(0);
   });
 });
