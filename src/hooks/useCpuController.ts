@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { graphDistance } from '@/game/pathfind';
+import { graphDistance, type MoveOption } from '@/game/pathfind';
 
 /**
  * CPU プレイヤーの自動操作を駆動する。
  *
  * ストアを購読し、現在プレイヤーが CPU のときフェーズに応じて
- * 時間差で行動する（roll → select → 移動アニメ → action → endTurn）。
- * 移動アニメ自体は PieceLayer が担い completeMove を呼ぶため、
- * ここでは moving フェーズには介入しない。
+ * 時間差で行動する（roll → move（経路をまとめてキュー）→ action → endTurn）。
+ * 1 マスずつの移動アニメ自体は PieceLayer が担い commitStep を呼ぶため、
+ * ここでは移動キュー消化中には介入しない。
  *
  * 人間（あなた）の番では何もせず、UI 操作を待つ。
  */
@@ -27,7 +27,7 @@ export function useCpuController(): void {
 
       const key = `${s.turn}:${s.currentPlayerIndex}:${s.phase}`;
       if (key === handledKey) return; // 同一フェーズの二重発火を防ぐ
-      if (s.phase === 'moving') return; // アニメ中は介入しない
+      if (s.phase === 'move' && s.pendingSteps.length > 0) return; // アニメ中は介入しない
       handledKey = key;
 
       // ゲーム速度で思考時間を短縮
@@ -39,11 +39,12 @@ export function useCpuController(): void {
 
       if (s.phase === 'roll') {
         timer = setTimeout(() => useGameStore.getState().rollDice(), ROLL_MS);
-      } else if (s.phase === 'select') {
+      } else if (s.phase === 'move') {
         timer = setTimeout(() => {
           const st = useGameStore.getState();
-          const dest = pickMove(st);
-          if (dest) st.chooseDestination(dest);
+          if (st.phase !== 'move' || st.pendingSteps.length > 0) return;
+          const opt = pickMove(st);
+          if (opt) st.moveAlongPath(opt.path.slice(1));
         }, SELECT_MS);
       } else if (s.phase === 'event') {
         // イベントカードを自動で確認して効果を適用
@@ -85,29 +86,31 @@ const CASH_RESERVE = 1_000_000;
  *   2. それ以外は「目的地に近づく」候補を優先し、その中で
  *      他社拠点（取引額の支払い）をなるべく避け、未出店マスを好む。
  */
-function pickMove(s: Store): string | null {
-  if (s.options.length === 0) return null;
+function pickMove(s: Store): MoveOption | null {
+  const options = s.reachableNow();
+  if (options.length === 0) return null;
   const me = s.players[s.currentPlayerIndex];
   const dest = s.destination;
 
   // 目的地にちょうど届くなら迷わない
-  if (dest && s.options.some((o) => o.dest === dest)) return dest;
+  const direct = dest && options.find((o) => o.dest === dest);
+  if (direct) return direct;
 
-  let pool = s.options.map((o) => o.dest);
+  let pool = options;
   if (dest) {
     // 目的地への距離が最小の候補群に絞る
-    const scored = pool.map((d) => ({ d, dist: graphDistance(d, dest) }));
+    const scored = pool.map((o) => ({ o, dist: graphDistance(o.dest, dest) }));
     const min = Math.min(...scored.map((x) => x.dist));
-    pool = scored.filter((x) => x.dist === min).map((x) => x.d);
+    pool = scored.filter((x) => x.dist === min).map((x) => x.o);
   }
   // 他社拠点（支払い発生）はできれば避ける
-  const safe = pool.filter((d) => {
-    const b = s.branches[d];
+  const safe = pool.filter((o) => {
+    const b = s.branches[o.dest];
     return !b || b.ownerId === me.id;
   });
   if (safe.length > 0) pool = safe;
   // 未出店マス（出店チャンス）を好む
-  const unowned = pool.filter((d) => !s.branches[d]);
+  const unowned = pool.filter((o) => !s.branches[o.dest]);
   if (unowned.length > 0) pool = unowned;
   return pool[Math.floor(Math.random() * pool.length)];
 }

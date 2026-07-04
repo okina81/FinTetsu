@@ -47,9 +47,18 @@ const PAGES: Page[] = [
       <>
         自分の番が来たら
         <span className="font-bold text-finance-gold">「サイコロをふる」</span>
-        。出た目の数だけ進めます。
+        。出た目の数だけ、1マスずつ隣の駅へ進みます。
         <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>🟡 光った駅が移動先の候補。クリックで選びます</li>
+          <li>👆 隣の駅をクリックで1マス移動</li>
+          <li>
+            🚄 <span className="font-bold text-finance-gold">おまかせ</span>
+            ：タップで1マス自動移動、長押しで早送り連続移動
+          </li>
+          <li>↩ 1マス戻る：進みすぎてもそのターン内なら戻せます</li>
+          <li>
+            ✨ ハイライトをONにすると到達できるマスが光り、クリックで一気に
+            そこまで進めます
+          </li>
           <li>🖱️ マップはドラッグで移動、ホイールでズーム</li>
           <li>🔍 駅をクリックすると、その都市の情報が見られます</li>
         </ul>

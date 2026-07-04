@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import type { Branch, GamePhase, TradeCredit, Player } from '@/game/types';
-import { reachableDestinations, type MoveOption } from '@/game/pathfind';
+import {
+  canStep,
+  nextStepToward,
+  reachableDestinations,
+  type MoveOption,
+} from '@/game/pathfind';
 import { CITY_BY_ID, CITIES } from '@/game/mapData';
 import { PLAYER_COLORS, CITY_TYPE_LABEL } from '@/game/theme';
 import { CITY_TYPE_INFO } from '@/game/cityType';
@@ -310,12 +315,15 @@ const clampEconomy = (n: number): EconomyLevel =>
 const EVENT_CASH_MIN = 500_000;
 const EVENT_CASH_MAX = 10_000_000;
 
-/** プレイヤー初期配置（人間1 + CPU3）。開始都市は散らす。 */
+/** 全プレイヤー共通のスタート駅。目的地レースは公平な同一地点から始める。 */
+const START_CITY = 'tokyo';
+
+/** プレイヤー初期配置（人間1 + CPU3）。目的地レースのため全員同じ駅から。 */
 const PLAYER_SEED: Array<Pick<Player, 'id' | 'name' | 'isCpu' | 'position'>> = [
-  { id: 'p1', name: 'あなた', isCpu: false, position: 'tokyo' },
-  { id: 'p2', name: 'ライバル社A', isCpu: true, position: 'osaka' },
-  { id: 'p3', name: 'ライバル社B', isCpu: true, position: 'fukuoka' },
-  { id: 'p4', name: 'ライバル社C', isCpu: true, position: 'sapporo' },
+  { id: 'p1', name: 'あなた', isCpu: false, position: START_CITY },
+  { id: 'p2', name: 'ライバル社A', isCpu: true, position: START_CITY },
+  { id: 'p3', name: 'ライバル社B', isCpu: true, position: START_CITY },
+  { id: 'p4', name: 'ライバル社C', isCpu: true, position: START_CITY },
 ];
 
 function makePlayers(): Player[] {
@@ -376,8 +384,16 @@ export type GameStore = {
   dice: number | null;
   players: Player[];
   currentPlayerIndex: number;
-  options: MoveOption[];
-  pendingMove: MoveOption | null;
+  /** move フェーズ：残り歩数。 */
+  stepsRemaining: number;
+  /** move フェーズ：今ターンに踏んだ経路（[出発駅, ...]）。stepBack 用。 */
+  movePath: string[];
+  /** アニメーション待ちの移動キュー（次に踏む駅 id 列）。 */
+  pendingSteps: string[];
+  /** 到達可能マスのハイライト表示（トグル・既定 OFF）。 */
+  highlightOn: boolean;
+  /** おまかせ長押し中の早送りフラグ（アニメ速度アップ）。 */
+  fastForward: boolean;
   /** 都市 id -> 拠点。未出店は未登録。 */
   branches: Record<string, Branch>;
   /** 景気レベル（1 不況 〜 5 好況）。収益と拠点評価に影響。 */
@@ -408,8 +424,18 @@ export type GameStore = {
   /** マップのホバー都市を設定（GameScene から）。 */
   setHoverCity: (cityId: string | null) => void;
   rollDice: () => void;
-  chooseDestination: (dest: string) => void;
-  completeMove: () => void;
+  /** 手動移動：隣接駅へ 1 歩キューする。 */
+  moveStep: (cityId: string) => void;
+  /** おまかせ：目的地への最短経路の次の 1 歩をキューする。 */
+  autoStep: () => void;
+  /** ハイライト選択・CPU：残り歩数ちょうどの経路をまとめてキューする。 */
+  moveAlongPath: (path: string[]) => void;
+  /** PieceLayer がアニメ完了ごとに呼ぶ：キュー先頭の 1 歩を確定する。 */
+  commitStep: () => void;
+  /** 1 マス戻る（同一ターン内のみ）。 */
+  stepBack: () => void;
+  setHighlightOn: (on: boolean) => void;
+  setFastForward: (on: boolean) => void;
   buildBranch: () => void;
   upgradeBranch: () => void;
   /** 自社拠点を時価で売却して現金化する（資金繰りの逃げ道／好況の売り抜け）。 */
@@ -444,6 +470,8 @@ export type GameStore = {
   branchMarketValue: (cityId: string) => number;
   /** プレイヤーの自己資本比率（0〜1）と信用格付け。 */
   capital: (playerId: string) => { ratio: number; rating: string };
+  /** move フェーズ：残り歩数ちょうどで到達できる移動先（ハイライト用）。 */
+  reachableNow: () => MoveOption[];
   /** 現在地で人間が取れる行動（build / upgrade / develop / DX / SaaS 可否）。 */
   actionAt: (playerId: string) => {
     canBuild: boolean;
@@ -460,14 +488,23 @@ export type GameStore = {
   };
 };
 
+/** move フェーズ中に直前にいた駅（引き返し禁止の対象）。 */
+function cameFromOf(movePath: string[], pendingSteps: string[]): string | null {
+  const full = [...movePath, ...pendingSteps];
+  return full.length >= 2 ? full[full.length - 2] : null;
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   turn: 1,
   phase: 'roll',
   dice: null,
   players: makePlayers(),
   currentPlayerIndex: 0,
-  options: [],
-  pendingMove: null,
+  stepsRemaining: 0,
+  movePath: [],
+  pendingSteps: [],
+  highlightOn: false,
+  fastForward: false,
   branches: {},
   economy: 3,
   develop: {},
@@ -481,7 +518,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   hoverCityId: null,
 
   startGame: () => {
-    const dest = pickDestination('tokyo');
+    const dest = pickDestination(START_CITY);
     set({
       started: true,
       destination: dest,
@@ -500,128 +537,100 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (phase !== 'roll') return;
     const roll = 1 + Math.floor(Math.random() * 6);
     const me = players[currentPlayerIndex];
-    const options = reachableDestinations(me.position, roll);
     set({
       dice: roll,
-      options,
-      phase: 'select',
-      message: `${me.name}：${roll} が出た！移動先を選択`,
-    });
-  },
-
-  chooseDestination: (dest) => {
-    const { phase, options } = get();
-    if (phase !== 'select') return;
-    const move = options.find((o) => o.dest === dest);
-    if (!move) return;
-    set({
-      pendingMove: move,
-      phase: 'moving',
-      options: [],
+      stepsRemaining: roll,
+      movePath: [me.position],
+      pendingSteps: [],
+      phase: 'move',
       inspectCityId: null,
+      message: `${me.name}：${roll} が出た！${roll} マス進もう`,
     });
   },
 
-  completeMove: () => {
+  moveStep: (cityId) => {
+    const { phase, movePath, pendingSteps, stepsRemaining } = get();
+    if (phase !== 'move') return;
+    if (pendingSteps.length >= stepsRemaining) return; // 出目以上は積めない
+    const queued = [...movePath, ...pendingSteps];
+    const from = queued[queued.length - 1];
+    if (!canStep(from, cityId, cameFromOf(movePath, pendingSteps))) return;
+    set({ pendingSteps: [...pendingSteps, cityId] });
+  },
+
+  autoStep: () => {
+    const { phase, destination, movePath, pendingSteps, stepsRemaining } =
+      get();
+    if (phase !== 'move' || !destination) return;
+    if (pendingSteps.length >= stepsRemaining) return;
+    const queued = [...movePath, ...pendingSteps];
+    const from = queued[queued.length - 1];
+    const next = nextStepToward(
+      from,
+      destination,
+      cameFromOf(movePath, pendingSteps),
+    );
+    if (next) set({ pendingSteps: [...pendingSteps, next] });
+  },
+
+  moveAlongPath: (path) => {
+    const { phase, stepsRemaining, movePath, pendingSteps } = get();
+    if (phase !== 'move' || pendingSteps.length > 0) return;
+    // path は現在地を含まない「次に踏む駅」の列。残り歩数ちょうどのみ許可。
+    if (path.length !== stepsRemaining) return;
+    let from = movePath[movePath.length - 1];
+    let prev = cameFromOf(movePath, []);
+    for (const cityId of path) {
+      if (!canStep(from, cityId, prev)) return;
+      prev = from;
+      from = cityId;
+    }
+    set({ pendingSteps: path });
+  },
+
+  commitStep: () => {
     const {
       phase,
-      pendingMove,
+      pendingSteps,
       players,
       currentPlayerIndex,
-      branches,
-      credits,
-      destination,
-      economy,
-      turn,
+      movePath,
+      stepsRemaining,
     } = get();
-    if (phase !== 'moving' || !pendingMove) return;
-    const dest = pendingMove.dest;
-    const me = players[currentPlayerIndex];
-    const cityName = CITY_BY_ID[dest]?.name ?? dest;
-
-    let message = `${me.name} は ${cityName} に到着`;
-    let players2 = players.map((p, i) =>
-      i === currentPlayerIndex ? { ...p, position: dest } : p,
+    if (phase !== 'move' || pendingSteps.length === 0) return;
+    const [next, ...rest] = pendingSteps;
+    const players2 = players.map((p, i) =>
+      i === currentPlayerIndex ? { ...p, position: next } : p,
     );
-    let credits2 = credits;
-    let branches2 = branches;
-
-    // 他社の拠点に止まったら取引（仕入れ・利用）が発生し、代金を支払う
-    const branch = branches[dest];
-    const paysFee = !!branch && branch.ownerId !== me.id;
-    if (paysFee && branch) {
-      const owner = players.find((p) => p.id === branch.ownerId);
-      // 売り手が SaaS（ビジネスマッチング）加入中なら取引額が上乗せされる
-      const baseFee = BRANCH_SPECS[branch.level].fee;
-      const fee = Math.round(baseFee * (owner?.saas ? SAAS_MATCH_MULT : 1));
-      // 現金で払える分は即支払い、足りない分は買掛金（後払い）になる
-      const tx = settleTransaction(
-        players2,
-        me.id,
-        branch.ownerId,
-        fee,
-        credits2,
-      );
-      players2 = tx.players;
-      credits2 = tx.credits;
-      const matchTag = owner?.saas ? '・マッチング' : '';
-      message = `${me.name} は ${cityName} で ${owner?.name ?? ''} と取引、${formatMan(fee)} を支払い（仕入れ${matchTag}）`;
-      if (tx.credit > 0) {
-        message += `（うち ${formatMan(tx.credit)} は買掛金）`;
-      }
-    }
-
-    // 🎯 目的地に一番乗り：到着ボーナスを獲得し、次の目的地を抽選
-    const arrived = dest === destination;
-    let destination2 = destination;
-    if (arrived) {
-      const bonus = arrivalBonus(turn);
-      players2 = players2.map((p) =>
-        p.id === me.id ? { ...p, cash: p.cash + bonus } : p,
-      );
-      destination2 = pickDestination(dest);
-      message += ` 🎯 目的地に一番乗り！到着ボーナス ${formatMan(bonus)}。次の目的地は ${CITY_BY_ID[destination2]?.name}`;
-    }
-
-    if (paysFee) {
-      // 取引で純資産が割れた会社があれば倒産 → 取引信用をたどって連鎖を判定
-      const settled = resolveDefaults(players2, branches2, credits2, economy);
-      players2 = settled.players;
-      branches2 = settled.branches;
-      credits2 = settled.credits;
-      if (settled.failed.length > 0) {
-        const names = settled.failed
-          .map((id) => players.find((p) => p.id === id)?.name ?? id)
-          .join(' → ');
-        message += ` 💥 ${names} が連鎖倒産！`;
-      }
-    }
-
-    // 取引・目的地到着マス以外では一定確率でイベントカードを引く
-    if (!paysFee && !arrived && Math.random() < EVENT_CHANCE) {
-      const card = drawEventCard();
-      set({
-        players: players2,
-        credits: credits2,
-        branches: branches2,
-        pendingMove: null,
-        phase: 'event',
-        activeCard: card,
-        message: `${me.name} は ${cityName} でカードを引いた`,
-      });
-      return;
-    }
-
+    const remaining = stepsRemaining - 1;
     set({
       players: players2,
-      credits: credits2,
-      branches: branches2,
-      destination: destination2,
-      pendingMove: null,
-      phase: 'action',
-      message,
+      movePath: [...movePath, next],
+      pendingSteps: rest,
+      stepsRemaining: remaining,
     });
+    if (remaining === 0) arrive(set, get);
   },
+
+  stepBack: () => {
+    const { phase, pendingSteps, movePath, players, currentPlayerIndex } =
+      get();
+    if (phase !== 'move' || pendingSteps.length > 0) return;
+    if (movePath.length < 2) return; // このターンまだ動いていない
+    const nextPath = movePath.slice(0, -1);
+    const back = nextPath[nextPath.length - 1];
+    set((s) => ({
+      players: players.map((p, i) =>
+        i === currentPlayerIndex ? { ...p, position: back } : p,
+      ),
+      movePath: nextPath,
+      stepsRemaining: s.stepsRemaining + 1,
+      message: `1 マス戻った（残り ${s.stepsRemaining + 1} 歩）`,
+    }));
+  },
+
+  setHighlightOn: (on) => set({ highlightOn: on }),
+  setFastForward: (on) => set({ fastForward: on }),
 
   applyEventCard: () => {
     const {
@@ -1037,22 +1046,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turn: nextTurn,
       economy: nextEconomy,
       dice: null,
-      options: [],
+      stepsRemaining: 0,
+      movePath: [],
+      pendingSteps: [],
+      fastForward: false,
       phase: 'roll',
       message: `${flowMsg}${next.name} の番${failedMsg}${econMsg}`,
     });
   },
 
   reset: () => {
-    const dest = pickDestination('tokyo');
+    const dest = pickDestination(START_CITY);
     set({
       turn: 1,
       phase: 'roll',
       dice: null,
       players: makePlayers(),
       currentPlayerIndex: 0,
-      options: [],
-      pendingMove: null,
+      stepsRemaining: 0,
+      movePath: [],
+      pendingSteps: [],
+      fastForward: false,
       branches: {},
       economy: 3,
       develop: {},
@@ -1108,8 +1122,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         pickDestination(saved.players[saved.currentPlayerIndex].position),
       phase: 'roll',
       dice: null,
-      options: [],
-      pendingMove: null,
+      stepsRemaining: 0,
+      movePath: [],
+      pendingSteps: [],
+      fastForward: false,
       activeCard: null,
       winnerId: null,
       started: true,
@@ -1147,6 +1163,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!p) return { ratio: 1, rating: 'AAA' };
     const ratio = capitalRatioOf(p, branches, credits, economy);
     return { ratio, rating: ratingOf(ratio, p.bankrupt) };
+  },
+
+  reachableNow: () => {
+    const { phase, players, currentPlayerIndex, stepsRemaining, movePath } =
+      get();
+    if (phase !== 'move' || stepsRemaining <= 0) return [];
+    const me = players[currentPlayerIndex];
+    return reachableDestinations(
+      me.position,
+      stepsRemaining,
+      cameFromOf(movePath, []),
+    );
   },
 
   actionAt: (playerId) => {
@@ -1188,6 +1216,112 @@ export const useGameStore = create<GameStore>((set, get) => ({
     };
   },
 }));
+
+/**
+ * 到着処理（残り歩数 0 になった直後に commitStep から呼ぶ）。
+ * 他社拠点での取引（買掛金＋連鎖倒産判定）→ 目的地一番乗りボーナス →
+ * イベント抽選の順に判定し、event / action フェーズへ遷移する。
+ */
+function arrive(
+  set: (partial: Partial<GameStore>) => void,
+  get: () => GameStore,
+): void {
+  const {
+    players,
+    currentPlayerIndex,
+    branches,
+    credits,
+    destination,
+    economy,
+    turn,
+  } = get();
+  const me = players[currentPlayerIndex];
+  const dest = me.position;
+  const cityName = CITY_BY_ID[dest]?.name ?? dest;
+
+  let message = `${me.name} は ${cityName} に到着`;
+  let players2 = players;
+  let credits2 = credits;
+  let branches2 = branches;
+
+  // 他社の拠点に止まったら取引（仕入れ・利用）が発生し、代金を支払う
+  const branch = branches[dest];
+  const paysFee = !!branch && branch.ownerId !== me.id;
+  if (paysFee && branch) {
+    const owner = players.find((p) => p.id === branch.ownerId);
+    // 売り手が SaaS（ビジネスマッチング）加入中なら取引額が上乗せされる
+    const baseFee = BRANCH_SPECS[branch.level].fee;
+    const fee = Math.round(baseFee * (owner?.saas ? SAAS_MATCH_MULT : 1));
+    // 現金で払える分は即支払い、足りない分は買掛金（後払い）になる
+    const tx = settleTransaction(
+      players2,
+      me.id,
+      branch.ownerId,
+      fee,
+      credits2,
+    );
+    players2 = tx.players;
+    credits2 = tx.credits;
+    const matchTag = owner?.saas ? '・マッチング' : '';
+    message = `${me.name} は ${cityName} で ${owner?.name ?? ''} と取引、${formatMan(fee)} を支払い（仕入れ${matchTag}）`;
+    if (tx.credit > 0) {
+      message += `（うち ${formatMan(tx.credit)} は買掛金）`;
+    }
+  }
+
+  // 🎯 目的地に一番乗り：到着ボーナスを獲得し、次の目的地を抽選
+  const arrived = dest === destination;
+  let destination2 = destination;
+  if (arrived) {
+    const bonus = arrivalBonus(turn);
+    players2 = players2.map((p) =>
+      p.id === me.id ? { ...p, cash: p.cash + bonus } : p,
+    );
+    destination2 = pickDestination(dest);
+    message += ` 🎯 目的地に一番乗り！到着ボーナス ${formatMan(bonus)}。次の目的地は ${CITY_BY_ID[destination2]?.name}`;
+  }
+
+  if (paysFee) {
+    // 取引で純資産が割れた会社があれば倒産 → 取引信用をたどって連鎖を判定
+    const settled = resolveDefaults(players2, branches2, credits2, economy);
+    players2 = settled.players;
+    branches2 = settled.branches;
+    credits2 = settled.credits;
+    if (settled.failed.length > 0) {
+      const names = settled.failed
+        .map((id) => players.find((p) => p.id === id)?.name ?? id)
+        .join(' → ');
+      message += ` 💥 ${names} が連鎖倒産！`;
+    }
+  }
+
+  // 取引・目的地到着マス以外では一定確率でイベントカードを引く
+  if (!paysFee && !arrived && Math.random() < EVENT_CHANCE) {
+    const card = drawEventCard();
+    set({
+      players: players2,
+      credits: credits2,
+      branches: branches2,
+      pendingSteps: [],
+      fastForward: false,
+      phase: 'event',
+      activeCard: card,
+      message: `${me.name} は ${cityName} でカードを引いた`,
+    });
+    return;
+  }
+
+  set({
+    players: players2,
+    credits: credits2,
+    branches: branches2,
+    destination: destination2,
+    pendingSteps: [],
+    fastForward: false,
+    phase: 'action',
+    message,
+  });
+}
 
 /** 円を「万」単位で表示。 */
 export function formatMan(yen: number): string {

@@ -23,16 +23,37 @@ const marketValue = (level: 1 | 2 | 3 | 4 | 5, economy: 1 | 3 | 5 = 3) =>
 
 const s = () => useGameStore.getState();
 
+/** move フェーズで残り歩数ぶんの経路をキューし、全歩を確定させて到着させる。 */
+function moveAll(): string {
+  const st = s();
+  const opt = st.reachableNow()[0];
+  st.moveAlongPath(opt.path.slice(1));
+  while (s().pendingSteps.length > 0) s().commitStep();
+  return opt.dest;
+}
+
+/** 他社拠点への 1 歩到着を直接注入する（経路はマップ依存のため）。 */
+function injectArrivalAt(dest: string, from = 'osaka'): void {
+  useGameStore.setState({
+    phase: 'move',
+    dice: 1,
+    stepsRemaining: 1,
+    movePath: [from],
+    pendingSteps: [dest],
+  });
+}
+
 describe('gameStore — ループ基本', () => {
   beforeEach(() => s().reset());
   afterEach(() => vi.restoreAllMocks());
 
-  it('初期状態：4人・人間先攻・tokyo 開始', () => {
+  it('初期状態：4人・人間先攻・全員同じ駅（tokyo）開始', () => {
     expect(s().players).toHaveLength(4);
     expect(s().players[0].isCpu).toBe(false);
-    expect(s().players[0].position).toBe('tokyo');
+    for (const p of s().players) expect(p.position).toBe('tokyo');
     expect(s().turn).toBe(1);
     expect(s().phase).toBe('roll');
+    expect(s().destination).not.toBeNull();
   });
 
   it('startGame で started が true になる', () => {
@@ -41,33 +62,96 @@ describe('gameStore — ループ基本', () => {
     expect(s().started).toBe(true);
   });
 
-  it('rollDice は出目と候補を出し select へ', () => {
+  it('rollDice は出目を残り歩数にして move へ', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // 出目 4
     s().rollDice();
     expect(s().dice).toBe(4);
-    expect(s().phase).toBe('select');
-    expect(s().options.length).toBeGreaterThan(0);
+    expect(s().phase).toBe('move');
+    expect(s().stepsRemaining).toBe(4);
+    expect(s().reachableNow().length).toBeGreaterThan(0);
   });
 
-  it('completeMove で現在地更新 → action フェーズ', () => {
+  it('moveAlongPath + commitStep で現在地更新 → action フェーズ', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // 出目 4 / イベント非発生
     s().rollDice();
-    const dest = s().options[0].dest;
-    s().chooseDestination(dest);
-    s().completeMove();
+    const dest = moveAll();
     expect(s().players[0].position).toBe(dest);
+    expect(s().stepsRemaining).toBe(0);
     expect(s().phase).toBe('action');
   });
 
   it('endTurn は次プレイヤーへ（4人なので turn は据え置き）', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // イベント非発生
     s().rollDice();
-    s().chooseDestination(s().options[0].dest);
-    s().completeMove();
+    moveAll();
     s().endTurn();
     expect(s().currentPlayerIndex).toBe(1);
     expect(s().turn).toBe(1);
     expect(s().phase).toBe('roll');
+  });
+});
+
+describe('gameStore — 1マスずつの移動操作', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('moveStep は隣接駅以外や出目超過を受け付けない', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // 出目 1
+    s().rollDice();
+    const next = s().reachableNow()[0].path[1];
+    const far = CITIES.find(
+      (c) => c.id !== 'tokyo' && !s().reachableNow().some((o) => o.dest === c.id),
+    )!;
+    s().moveStep(far.id); // 隣接していないので拒否
+    expect(s().pendingSteps).toHaveLength(0);
+    s().moveStep(next);
+    expect(s().pendingSteps).toEqual([next]);
+    s().moveStep(next); // 出目 1 を使い切ったので、これ以上は積めない
+    expect(s().pendingSteps).toEqual([next]);
+  });
+
+  it('stepBack で 1 マス戻れる（同一ターン内のみ）', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // 出目 4
+    s().rollDice();
+    const next = s().reachableNow()[0].path[1];
+    s().moveStep(next);
+    s().commitStep();
+    expect(s().players[0].position).toBe(next);
+    expect(s().stepsRemaining).toBe(3);
+
+    s().stepBack();
+    expect(s().players[0].position).toBe('tokyo');
+    expect(s().stepsRemaining).toBe(4);
+
+    // まだ動いていなければ戻れない
+    s().stepBack();
+    expect(s().players[0].position).toBe('tokyo');
+    expect(s().stepsRemaining).toBe(4);
+  });
+
+  it('到着後（action フェーズ）は stepBack できない', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    s().rollDice();
+    const dest = moveAll();
+    expect(s().phase).toBe('action');
+    s().stepBack();
+    expect(s().players[0].position).toBe(dest); // 変わらない
+  });
+
+  it('autoStep は目的地への最短経路の次の駅をキューする', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // 出目 4
+    s().rollDice();
+    s().autoStep();
+    expect(s().pendingSteps).toHaveLength(1);
+  });
+
+  it('highlightOn / setFastForward はトグルできる', () => {
+    expect(s().highlightOn).toBe(false);
+    s().setHighlightOn(true);
+    expect(s().highlightOn).toBe(true);
+    expect(s().fastForward).toBe(false);
+    s().setFastForward(true);
+    expect(s().fastForward).toBe(true);
   });
 });
 
@@ -79,9 +163,7 @@ describe('gameStore — 支店経済', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // 出目 4 / イベント非発生
     const cashBefore = s().players[0].cash;
     s().rollDice();
-    const dest = s().options[0].dest;
-    s().chooseDestination(dest);
-    s().completeMove();
+    const dest = moveAll();
     // 設立費は都市タイプ補正（過疎地域は割引）を受けるため、実費を捕捉する
     const buildCost = s().actionAt('p1').buildCost;
     s().buildBranch();
@@ -92,9 +174,7 @@ describe('gameStore — 支店経済', () => {
   it('自分の支店は強化でき、レベルが上がる', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // イベント非発生
     s().rollDice();
-    const dest = s().options[0].dest;
-    s().chooseDestination(dest);
-    s().completeMove();
+    const dest = moveAll();
     s().buildBranch();
     const cash1 = s().players[0].cash;
     s().upgradeBranch();
@@ -103,19 +183,16 @@ describe('gameStore — 支店経済', () => {
   });
 
   it('他人の支店に止まると取引が発生：半分は即金・半分は掛け（買掛金）', () => {
-    // 経路はマップ依存なので、移動先を直接注入して手数料ロジックを検証する。
+    // 経路はマップ依存なので、移動キューを直接注入して手数料ロジックを検証する。
     s().reset();
-    useGameStore.setState({
-      phase: 'moving',
-      branches: { tokyo: { ownerId: 'p2', level: 2 } },
-      pendingMove: { dest: 'tokyo', path: ['osaka', 'tokyo'] },
-    });
+    useGameStore.setState({ branches: { tokyo: { ownerId: 'p2', level: 2 } } });
+    injectArrivalAt('tokyo');
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
     const fee = BRANCH_SPECS[2].fee;
     const cashHalf = Math.round(fee * 0.5);
 
-    s().completeMove(); // p1（現在の手番）が tokyo に到着 → 取引
+    s().commitStep(); // p1（現在の手番）が tokyo に到着 → 取引
 
     expect(s().players[0].cash).toBe(p1Before - cashHalf);
     expect(s().players[1].cash).toBe(p2Before + cashHalf);
@@ -189,13 +266,10 @@ describe('gameStore — 目的地レース', () => {
   it('目的地に一番乗りすると到着ボーナスを獲得し、次の目的地が抽選される', () => {
     const dest = s().destination!;
     const turn = s().turn;
-    useGameStore.setState({
-      phase: 'moving',
-      pendingMove: { dest, path: ['tokyo', dest] },
-    });
+    injectArrivalAt(dest);
     const before = s().players[0].cash;
     vi.spyOn(Math, 'random').mockReturnValue(0); // イベント判定より先に到着処理
-    s().completeMove();
+    s().commitStep();
     expect(s().players[0].cash).toBe(before + arrivalBonus(turn));
     expect(s().destination).not.toBe(dest); // 次の目的地に更新
     expect(s().phase).toBe('action'); // 到着マスではイベントを引かない
@@ -313,25 +387,21 @@ describe('gameStore — イベントカード', () => {
 
   const cardOf = (id: string) => EVENT_DECK.find((c) => c.id === id)!;
 
-  it('到着時に確率でカードを引き event フェーズへ（手数料マスは除く）', () => {
+  it('到着時に確率でカードを引き event フェーズへ（取引マスは除く）', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0); // 出目1 / イベント発生 / 先頭カード
     s().rollDice();
-    s().chooseDestination(s().options[0].dest);
-    s().completeMove();
+    moveAll();
     expect(s().phase).toBe('event');
     expect(s().activeCard).not.toBeNull();
   });
 
-  it('手数料マスではイベントを引かず action へ', () => {
+  it('取引マスではイベントを引かず action へ', () => {
     s().reset();
-    // 他人の支店へ移動先を直接注入。乱数 0 でもイベントは引かれないこと。
-    useGameStore.setState({
-      phase: 'moving',
-      branches: { tokyo: { ownerId: 'p2', level: 2 } },
-      pendingMove: { dest: 'tokyo', path: ['osaka', 'tokyo'] },
-    });
+    // 他人の支店へ移動キューを直接注入。乱数 0 でもイベントは引かれないこと。
+    useGameStore.setState({ branches: { tokyo: { ownerId: 'p2', level: 2 } } });
+    injectArrivalAt('tokyo');
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    s().completeMove();
+    s().commitStep();
     expect(s().phase).toBe('action');
     expect(s().activeCard).toBeNull();
   });
@@ -410,7 +480,6 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
     // p1 は現金わずか + 高額拠点を保有（純資産は黒字＝倒産しない）。
     // 他社の Lv4 拠点（取引額 150万）で取引し、足りない分は掛け（買掛金）に。
     useGameStore.setState({
-      phase: 'moving',
       players: s().players.map((p) =>
         p.id === 'p1' ? { ...p, cash: 100_000 } : p,
       ),
@@ -418,10 +487,10 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
         tokyo: { ownerId: 'p2', level: 4 },
         osaka: { ownerId: 'p1', level: 4 }, // p1 のクッション資産
       },
-      pendingMove: { dest: 'tokyo', path: ['osaka', 'tokyo'] },
     });
+    injectArrivalAt('tokyo');
 
-    s().completeMove();
+    s().commitStep();
 
     const p1 = s().players[0];
     expect(p1.bankrupt).toBe(false); // 拠点評価額があるので倒産しない
@@ -564,19 +633,18 @@ describe('gameStore — 経営投資（補助金 / SaaS / DX）', () => {
 
   it('SaaS：売り手が加入中だと取引額が上乗せ（マッチング）される', () => {
     useGameStore.setState({
-      phase: 'moving',
       players: s().players.map((p) =>
         p.id === 'p2' ? { ...p, saas: true } : p,
       ),
       branches: { tokyo: { ownerId: 'p2', level: 2 } },
-      pendingMove: { dest: 'tokyo', path: ['osaka', 'tokyo'] },
     });
+    injectArrivalAt('tokyo');
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
     // マッチング上乗せ 1.25 倍・即金はその半分
     const fee = Math.round(BRANCH_SPECS[2].fee * 1.25);
     const cashHalf = Math.round(fee * 0.5);
-    s().completeMove();
+    s().commitStep();
     expect(s().players[0].cash).toBe(p1Before - cashHalf);
     expect(s().players[1].cash).toBe(p2Before + cashHalf);
     expect(s().payableOf('p1')).toBe(fee - cashHalf);

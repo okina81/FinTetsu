@@ -36,19 +36,12 @@ export type BankType = 'regional' | 'mega' | 'net' | 'credit-union';
 /**
  * ターンのフェーズ。
  *   roll     : サイコロ待ち
- *   select   : 出目が確定し、移動先の選択待ち（分岐ハイライト中）
- *   moving   : コマがアニメーション移動中
+ *   move     : 出目が確定し、1 マスずつ移動中（手動 / おまかせ / 1 マス戻る）
  *   event    : 到着時にイベントカードを引いた（カード演出中）
- *   action   : 到着後の行動（支店設立・強化・ターン終了）
+ *   action   : 到着後の行動（拠点出店・強化・ターン終了）
  *   gameover : ゲーム終了（結果表示）
  */
-export type GamePhase =
-  | 'roll'
-  | 'select'
-  | 'moving'
-  | 'event'
-  | 'action'
-  | 'gameover';
+export type GamePhase = 'roll' | 'move' | 'event' | 'action' | 'gameover';
 
 export type Player = {
   id: string;

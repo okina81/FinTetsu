@@ -10,28 +10,32 @@ import { graphDistance } from '@/game/pathfind';
 
 const s = () => useGameStore.getState();
 
-function cpuSelect(): void {
+/** move フェーズ：目的地に近づく経路をまとめてキューする（CPU 相当）。 */
+function cpuMove(): void {
   const st = s();
   const me = st.players[st.currentPlayerIndex];
   const dest = st.destination;
-  let pool = st.options.map((o) => o.dest);
-  if (dest && pool.includes(dest)) {
-    st.chooseDestination(dest);
+  const options = st.reachableNow();
+  const direct = dest && options.find((o) => o.dest === dest);
+  if (direct) {
+    st.moveAlongPath(direct.path.slice(1));
     return;
   }
+  let pool = options;
   if (dest) {
-    const scored = pool.map((d) => ({ d, dist: graphDistance(d, dest) }));
+    const scored = pool.map((o) => ({ o, dist: graphDistance(o.dest, dest) }));
     const min = Math.min(...scored.map((x) => x.dist));
-    pool = scored.filter((x) => x.dist === min).map((x) => x.d);
+    pool = scored.filter((x) => x.dist === min).map((x) => x.o);
   }
-  const safe = pool.filter((d) => {
-    const b = st.branches[d];
+  const safe = pool.filter((o) => {
+    const b = st.branches[o.dest];
     return !b || b.ownerId === me.id;
   });
   if (safe.length > 0) pool = safe;
-  const unowned = pool.filter((d) => !st.branches[d]);
+  const unowned = pool.filter((o) => !st.branches[o.dest]);
   if (unowned.length > 0) pool = unowned;
-  st.chooseDestination(pool[Math.floor(Math.random() * pool.length)]);
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  st.moveAlongPath(chosen.path.slice(1));
 }
 
 function cpuAction(): void {
@@ -84,10 +88,11 @@ describe('balance simulation', () => {
       while (s().phase !== 'gameover' && guard++ < 5000) {
         const st = s();
         if (st.phase === 'roll') st.rollDice();
-        else if (st.phase === 'select') cpuSelect();
-        else if (st.phase === 'moving') {
+        else if (st.phase === 'move' && st.pendingSteps.length === 0)
+          cpuMove();
+        else if (st.phase === 'move' && st.pendingSteps.length > 0) {
           const before = s().destination;
-          st.completeMove();
+          st.commitStep();
           if (s().destination !== before) arrivals++;
           if (s().credits.length > prevCredits) totalCreditsSeen++;
           prevCredits = s().credits.length;

@@ -3,6 +3,7 @@ import { MapLayer } from '../layers/MapLayer';
 import { PieceLayer } from '../layers/PieceLayer';
 import { HEX } from '../theme';
 import { CITIES, CITY_BY_ID, BOARD_W, BOARD_H } from '../mapData';
+import { neighborsOf } from '../pathfind';
 import { onMapCommand } from '../mapControl';
 import { useGameStore } from '@/store/gameStore';
 
@@ -36,8 +37,10 @@ export class GameScene extends Phaser.Scene {
   private compass?: Phaser.GameObjects.Container;
   private compassArrow?: Phaser.GameObjects.Triangle;
 
-  private static readonly MIN_ZOOM = 0.22;
-  private static readonly MAX_ZOOM = 1.6;
+  private static readonly MIN_ZOOM = 0.45;
+  private static readonly MAX_ZOOM = 2.0;
+  /** 既定ズーム（狭い範囲を大きく表示）。 */
+  private static readonly DEFAULT_ZOOM = 1.2;
 
   constructor() {
     super('GameScene');
@@ -58,31 +61,36 @@ export class GameScene extends Phaser.Scene {
     this.setupMapCommands();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
 
-    // 開始時は人間プレイヤー周辺をほどよいズームで表示
+    // 開始時は人間プレイヤー周辺を大きめのズームで表示
     const start = CITY_BY_ID[useGameStore.getState().players[0].position];
-    cam.setZoom(0.7);
+    cam.setZoom(GameScene.DEFAULT_ZOOM);
     if (start) cam.centerOn(start.x, start.y);
     this.mapLayer.applyLOD(cam.zoom);
 
-    // カメラ追従＋ジュース（手番開始/到着でパン、イベント等でシェイク）
+    // カメラ追従＋ジュース（手番開始/1マス移動/到着でパン、イベント等でシェイク）
     let prevPhase = useGameStore.getState().phase;
     let prevIdx = useGameStore.getState().currentPlayerIndex;
+    let prevPos = useGameStore.getState().players[prevIdx]?.position;
     this.unsubscribe = useGameStore.subscribe((s) => {
       const me = s.players[s.currentPlayerIndex];
       const pos = CITY_BY_ID[me.position];
       if (s.currentPlayerIndex !== prevIdx && pos) {
         cam.pan(pos.x, pos.y, 450, 'Sine.easeInOut');
+      } else if (s.phase === 'move' && me.position !== prevPos && pos) {
+        // 1 マスずつの移動に追従（早送り中も置いていかれない短めパン）
+        cam.pan(pos.x, pos.y, 220, 'Sine.easeInOut');
       }
       if (s.phase !== prevPhase) {
         if (s.phase === 'event') cam.shake(180, 0.006);
         else if (s.phase === 'gameover') cam.shake(400, 0.01);
-        else if (prevPhase === 'moving' && s.phase === 'action') {
+        else if (prevPhase === 'move' && s.phase === 'action') {
           if (pos) cam.pan(pos.x, pos.y, 350, 'Sine.easeInOut');
           if (s.message.includes('仕入れ')) cam.shake(220, 0.008);
         }
         prevPhase = s.phase;
       }
       prevIdx = s.currentPlayerIndex;
+      prevPos = me.position;
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -333,16 +341,10 @@ export class GameScene extends Phaser.Scene {
       if (moved < 8) {
         const wp = cam.getWorldPoint(p.x, p.y);
         const city = this.nearestCity(wp.x, wp.y, 24);
-        const st = useGameStore.getState();
         if (!city) {
-          st.inspectCity(null); // 空クリックでポップアップを閉じる
-        } else if (
-          st.phase === 'select' &&
-          st.options.some((o) => o.dest === city.id)
-        ) {
-          st.chooseDestination(city.id); // 移動先として選択
+          useGameStore.getState().inspectCity(null); // 空クリックでポップアップを閉じる
         } else {
-          st.inspectCity(city.id); // それ以外は情報ポップアップ
+          this.handleCityClick(city.id);
         }
       }
     });
@@ -394,6 +396,36 @@ export class GameScene extends Phaser.Scene {
     this.minimapCam?.ignore(ring); // 世界オブジェクトだがミニマップには不要
     this.uiCam?.ignore(ring);
     this.hoverRing = ring;
+  }
+
+  /**
+   * 駅クリック：人間の move フェーズなら移動操作、それ以外は情報ポップアップ。
+   *   - ハイライト ON で「残り歩数ちょうど」の到達先ならそこまで自動で進む
+   *   - 隣接駅ならハイライトの有無に関わらず 1 マス移動
+   *   - それ以外（遠い駅・CPU の手番など）は情報ポップアップを開く
+   */
+  private handleCityClick(cityId: string): void {
+    const st = useGameStore.getState();
+    const canMove =
+      st.phase === 'move' &&
+      !st.players[st.currentPlayerIndex]?.isCpu &&
+      st.pendingSteps.length === 0;
+
+    if (canMove) {
+      if (st.highlightOn) {
+        const opt = st.reachableNow().find((o) => o.dest === cityId);
+        if (opt) {
+          st.moveAlongPath(opt.path.slice(1));
+          return;
+        }
+      }
+      const from = st.players[st.currentPlayerIndex].position;
+      if (neighborsOf(from).includes(cityId)) {
+        st.moveStep(cityId);
+        return;
+      }
+    }
+    st.inspectCity(cityId);
   }
 
   /** ワールド座標に最も近い駅（しきい値内）を返す。 */

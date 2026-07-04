@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PhaserContainer } from '@/components/PhaserContainer';
 import {
   useGameStore,
@@ -452,6 +452,8 @@ function ActionBar() {
         }}
       />
 
+      {isHuman && phase === 'move' && <MoveControls />}
+
       {isHuman && phase === 'action' && a.canBuild && (
         <button type="button" onClick={buildBranch} className={ghost}>
           🏗️ 出店する {formatMan(a.buildCost)}
@@ -494,6 +496,102 @@ function ActionBar() {
         ターン終了 ▶
       </button>
     </footer>
+  );
+}
+
+/**
+ * move フェーズの移動操作。
+ *   - おまかせ：目的地への最短経路を 1 マスずつ進む。長押しで早送り連続移動
+ *   - 1マス戻る：このターン内で踏んだ経路を 1 歩巻き戻す（ターンをまたいでは不可）
+ *   - ハイライト：到達可能マス表示のトグル（表示中はマス選択で自動移動）
+ *   - 残り歩数バッジ
+ */
+function MoveControls() {
+  const stepsRemaining = useGameStore((s) => s.stepsRemaining);
+  const movePath = useGameStore((s) => s.movePath);
+  const pendingSteps = useGameStore((s) => s.pendingSteps);
+  const highlightOn = useGameStore((s) => s.highlightOn);
+  const setHighlightOn = useGameStore((s) => s.setHighlightOn);
+  const stepBack = useGameStore((s) => s.stepBack);
+
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopAuto = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (repeatTimer.current) clearInterval(repeatTimer.current);
+    holdTimer.current = null;
+    repeatTimer.current = null;
+    useGameStore.getState().setFastForward(false);
+  };
+
+  // アンマウント（フェーズ遷移）時にタイマーと早送りを確実に解除
+  useEffect(() => stopAuto, []);
+
+  const startAuto = () => {
+    useGameStore.getState().autoStep(); // タップで 1 マス
+    holdTimer.current = setTimeout(() => {
+      // 長押し：早送りで連続移動
+      useGameStore.getState().setFastForward(true);
+      repeatTimer.current = setInterval(() => {
+        const s = useGameStore.getState();
+        if (s.phase !== 'move') {
+          stopAuto();
+          return;
+        }
+        if (s.pendingSteps.length === 0) s.autoStep();
+      }, 80);
+    }, 380);
+  };
+
+  const busy = pendingSteps.length > 0;
+  const canBack = !busy && movePath.length >= 2;
+
+  const teal =
+    'select-none rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
+  const gray =
+    'cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-50';
+
+  return (
+    <>
+      <span className="rounded-full bg-blueberry-600 px-3 py-1 font-data text-sm text-off-white">
+        🚶 残り <span className="text-finance-gold">{stepsRemaining}</span> 歩
+      </span>
+      <button
+        type="button"
+        onPointerDown={startAuto}
+        onPointerUp={stopAuto}
+        onPointerLeave={stopAuto}
+        onPointerCancel={stopAuto}
+        onContextMenu={(e) => e.preventDefault()}
+        className={teal}
+        title="タップで1マス進む／長押しで早送り"
+      >
+        🚄 おまかせ
+      </button>
+      <button
+        type="button"
+        disabled={!canBack}
+        onClick={stepBack}
+        className={canBack ? teal : gray}
+        title="このターン内だけ1マス戻れます"
+      >
+        ↩ 1マス戻る
+      </button>
+      <button
+        type="button"
+        onClick={() => setHighlightOn(!highlightOn)}
+        aria-pressed={highlightOn}
+        className={
+          highlightOn
+            ? 'rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5'
+            : 'rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5'
+        }
+        title="到達できるマスを表示（表示中はマス選択でそこまで自動移動）"
+      >
+        ✨ ハイライト {highlightOn ? 'ON' : 'OFF'}
+      </button>
+    </>
   );
 }
 
