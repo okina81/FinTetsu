@@ -58,3 +58,28 @@ export function reachableDestinations(
   walk(start, null, steps, [start]);
   return [...found.entries()].map(([dest, path]) => ({ dest, path }));
 }
+
+/**
+ * from → to の最短ホップ数（BFS）。到達不能なら Infinity。
+ * 目的地の抽選（近すぎる都市を除外）と CPU の目的地追跡に使う。
+ */
+export function graphDistance(from: string, to: string): number {
+  if (from === to) return 0;
+  const seen = new Set<string>([from]);
+  let frontier = [from];
+  let dist = 0;
+  while (frontier.length > 0) {
+    dist++;
+    const next: string[] = [];
+    for (const node of frontier) {
+      for (const nb of ADJ[node] ?? []) {
+        if (seen.has(nb)) continue;
+        if (nb === to) return dist;
+        seen.add(nb);
+        next.push(nb);
+      }
+    }
+    frontier = next;
+  }
+  return Infinity;
+}

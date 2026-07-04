@@ -5,14 +5,21 @@ import {
   START_CASH,
   CAPITAL_FLOOR,
   economyMultiplier,
+  valuationMultiplier,
+  DEVELOP_BONUS,
 } from './gameStore';
-import { BRANCH_SPECS } from '@/game/branchSpec';
+import { BRANCH_SPECS, branchValue } from '@/game/branchSpec';
 import { EVENT_DECK } from '@/game/eventCards';
+import { arrivalBonus } from '@/game/destination';
 import { CITIES } from '@/game/mapData';
 import { CITY_TYPE_INFO } from '@/game/cityType';
 
 /** osaka は都市タイプ urban（収益倍率）。テストの期待値計算に使う。 */
 const OSAKA_MULT = CITY_TYPE_INFO.urban.revenueMult;
+
+/** 拠点の時価（urban・普通景気）＝簿価 × 評価掛目 70%。 */
+const marketValue = (level: 1 | 2 | 3 | 4 | 5, economy: 1 | 3 | 5 = 3) =>
+  Math.round(branchValue(level) * 0.7 * valuationMultiplier(economy));
 
 const s = () => useGameStore.getState();
 
@@ -95,7 +102,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().players[0].cash).toBe(cash1 - BRANCH_SPECS[2].cost);
   });
 
-  it('他人の支店に止まると利用料が所有者へ移る', () => {
+  it('他人の支店に止まると取引が発生：半分は即金・半分は掛け（買掛金）', () => {
     // 経路はマップ依存なので、移動先を直接注入して手数料ロジックを検証する。
     s().reset();
     useGameStore.setState({
@@ -106,11 +113,13 @@ describe('gameStore — 支店経済', () => {
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
     const fee = BRANCH_SPECS[2].fee;
+    const cashHalf = Math.round(fee * 0.5);
 
-    s().completeMove(); // p1（現在の手番）が tokyo に到着 → 手数料
+    s().completeMove(); // p1（現在の手番）が tokyo に到着 → 取引
 
-    expect(s().players[0].cash).toBe(p1Before - fee);
-    expect(s().players[1].cash).toBe(p2Before + fee);
+    expect(s().players[0].cash).toBe(p1Before - cashHalf);
+    expect(s().players[1].cash).toBe(p2Before + cashHalf);
+    expect(s().payableOf('p1')).toBe(fee - cashHalf); // 残りは買掛金
   });
 
   it('endTurn で自分の支店収益を回収する', () => {
@@ -126,13 +135,70 @@ describe('gameStore — 支店経済', () => {
     );
   });
 
-  it('総資産 = 現金 + 拠点評価額 + 売掛金 − 買掛金', () => {
+  it('総資産 = 現金 + 拠点時価 + 売掛金 − 買掛金（時価は簿価の70%）', () => {
     s().reset();
     useGameStore.setState({
       branches: { osaka: { ownerId: 'p1', level: 1 } },
     });
-    // 総資産 = 初期現金 + 拠点評価額（Lv1）
-    expect(s().totalAssets('p1')).toBe(START_CASH + BRANCH_SPECS[1].cost);
+    // 総資産 = 初期現金 + 拠点時価（Lv1・普通景気）
+    expect(s().totalAssets('p1')).toBe(START_CASH + marketValue(1));
+  });
+
+  it('拠点の時価は景気で変動する（好況で高く・不況で安く）', () => {
+    s().reset();
+    useGameStore.setState({
+      branches: { osaka: { ownerId: 'p1', level: 2 } },
+      economy: 5,
+    });
+    expect(s().branchMarketValue('osaka')).toBe(marketValue(2, 5));
+    useGameStore.setState({ economy: 1 });
+    expect(s().branchMarketValue('osaka')).toBe(marketValue(2, 1));
+  });
+
+  it('sellBranch：自社拠点を時価で売却して現金化できる', () => {
+    s().reset();
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p1', level: 2 } },
+    });
+    const before = s().players[0].cash;
+    s().sellBranch('osaka');
+    expect(s().branches.osaka).toBeUndefined();
+    expect(s().players[0].cash).toBe(before + marketValue(2));
+  });
+
+  it('sellBranch：他人の拠点は売却できない', () => {
+    s().reset();
+    useGameStore.setState({
+      phase: 'action',
+      branches: { osaka: { ownerId: 'p2', level: 2 } },
+    });
+    s().sellBranch('osaka');
+    expect(s().branches.osaka).toBeTruthy();
+  });
+});
+
+describe('gameStore — 目的地レース', () => {
+  beforeEach(() => s().reset());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reset で目的地が設定される', () => {
+    expect(s().destination).not.toBeNull();
+  });
+
+  it('目的地に一番乗りすると到着ボーナスを獲得し、次の目的地が抽選される', () => {
+    const dest = s().destination!;
+    const turn = s().turn;
+    useGameStore.setState({
+      phase: 'moving',
+      pendingMove: { dest, path: ['tokyo', dest] },
+    });
+    const before = s().players[0].cash;
+    vi.spyOn(Math, 'random').mockReturnValue(0); // イベント判定より先に到着処理
+    s().completeMove();
+    expect(s().players[0].cash).toBe(before + arrivalBonus(turn));
+    expect(s().destination).not.toBe(dest); // 次の目的地に更新
+    expect(s().phase).toBe('action'); // 到着マスではイベントを引かない
   });
 });
 
@@ -153,7 +219,7 @@ describe('gameStore — 勝敗', () => {
     expect(s().winnerId).toBe('p1');
   });
 
-  it('100ターン経過で総資産最大が勝者', () => {
+  it('最終ターン経過で総資産最大が勝者', () => {
     s().reset();
     // 最終プレイヤーの endTurn で turn が 101 になる状況を作る
     useGameStore.setState({
@@ -174,15 +240,15 @@ describe('gameStore — 景気・地域育成', () => {
   beforeEach(() => s().reset());
   afterEach(() => vi.restoreAllMocks());
 
-  it('景気倍率：不況0.8 / 普通1.0 / 好況1.2', () => {
-    expect(economyMultiplier(1)).toBe(0.8);
-    expect(economyMultiplier(2)).toBe(0.8);
+  it('景気倍率：不況0.7 / 普通1.0 / 好況1.3', () => {
+    expect(economyMultiplier(1)).toBe(0.7);
+    expect(economyMultiplier(2)).toBe(0.7);
     expect(economyMultiplier(3)).toBe(1.0);
-    expect(economyMultiplier(4)).toBe(1.2);
-    expect(economyMultiplier(5)).toBe(1.2);
+    expect(economyMultiplier(4)).toBe(1.3);
+    expect(economyMultiplier(5)).toBe(1.3);
   });
 
-  it('好況だと収益が +20%', () => {
+  it('好況だと収益が +30%', () => {
     useGameStore.setState({
       phase: 'action',
       economy: 4,
@@ -191,7 +257,7 @@ describe('gameStore — 景気・地域育成', () => {
     const before = s().players[0].cash;
     s().endTurn();
     expect(s().players[0].cash).toBe(
-      before + Math.round(BRANCH_SPECS[3].revenue * OSAKA_MULT * 1.2),
+      before + Math.round(BRANCH_SPECS[3].revenue * OSAKA_MULT * 1.3),
     );
   });
 
@@ -200,16 +266,19 @@ describe('gameStore — 景気・地域育成', () => {
       phase: 'action',
       economy: 3,
       branches: { osaka: { ownerId: 'p1', level: 2 } },
-      develop: { osaka: 2 }, // +30%
+      develop: { osaka: 2 },
     });
     const before = s().players[0].cash;
     s().endTurn();
     expect(s().players[0].cash).toBe(
-      before + Math.round(BRANCH_SPECS[2].revenue * OSAKA_MULT * 1.3),
+      before +
+        Math.round(
+          BRANCH_SPECS[2].revenue * OSAKA_MULT * (1 + 2 * DEVELOP_BONUS),
+        ),
     );
   });
 
-  it('developCity：自支店のある都市で費用を払い段数+1', () => {
+  it('developCity：自支店のある都市で費用（拠点収益に連動）を払い段数+1', () => {
     useGameStore.setState({
       phase: 'action',
       branches: { tokyo: { ownerId: 'p1', level: 1 } },
@@ -218,9 +287,11 @@ describe('gameStore — 景気・地域育成', () => {
       ),
     });
     const before = s().players[0].cash;
+    const cost = s().actionAt('p1').developCost;
+    expect(cost).toBe(Math.round(BRANCH_SPECS[1].revenue * 2.5));
     s().developCity();
     expect(s().develop.tokyo).toBe(1);
-    expect(s().players[0].cash).toBe(before - 1_000_000);
+    expect(s().players[0].cash).toBe(before - cost);
   });
 
   it('developCity：他人/未所有の都市では不可', () => {
@@ -268,13 +339,48 @@ describe('gameStore — イベントカード', () => {
   it('applyEventCard：cash カードで現金が増える', () => {
     useGameStore.setState({
       phase: 'event',
+      activeCard: cardOf('new-client'), // 固定額 +150万
+    });
+    const before = s().players[0].cash;
+    s().applyEventCard();
+    expect(s().players[0].cash).toBe(before + 1_500_000);
+    expect(s().phase).toBe('action');
+    expect(s().activeCard).toBeNull();
+  });
+
+  it('applyEventCard：cashPct カードは純資産に比例（最小50万クランプ）', () => {
+    // 純資産 5,000万 → 補助金 +8% = +400万
+    useGameStore.setState({
+      phase: 'event',
+      activeCard: cardOf('local-grant'),
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, cash: 50_000_000 } : p,
+      ),
+    });
+    s().applyEventCard();
+    expect(s().players[0].cash).toBe(50_000_000 + 4_000_000);
+
+    // 純資産が小さいときは最小50万にクランプ（初期現金500万 × 8% = 40万 → 50万）
+    s().reset();
+    useGameStore.setState({
+      phase: 'event',
       activeCard: cardOf('local-grant'),
     });
     const before = s().players[0].cash;
     s().applyEventCard();
-    expect(s().players[0].cash).toBe(before + 5_000_000);
-    expect(s().phase).toBe('action');
-    expect(s().activeCard).toBeNull();
+    expect(s().players[0].cash).toBe(before + 500_000);
+  });
+
+  it('applyEventCard：debtRelief カードで買掛金が半減する', () => {
+    useGameStore.setState({
+      phase: 'event',
+      activeCard: cardOf('reschedule'),
+      credits: [
+        { id: 'x', supplierId: 'p2', buyerId: 'p1', amount: 1_000_000 },
+      ],
+    });
+    s().applyEventCard();
+    expect(s().payableOf('p1')).toBe(500_000);
   });
 
   it('applyEventCard：economy カードで景気が変動する', () => {
@@ -325,6 +431,25 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
     expect(s().payableOf('p1')).toBe(BRANCH_SPECS[4].fee - 100_000);
     // 売り手 p2 は同額の売掛金を持つ
     expect(s().totalAssets('p2')).toBeGreaterThan(0);
+  });
+
+  it('買掛金は endTurn で利息を払い、余剰現金から自動繰上返済される', () => {
+    useGameStore.setState({
+      phase: 'action',
+      branches: {},
+      players: s().players.map((p) =>
+        p.id === 'p1' ? { ...p, cash: 2_000_000 } : p,
+      ),
+      credits: [
+        { id: 'x', supplierId: 'p2', buyerId: 'p1', amount: 1_000_000 },
+      ],
+    });
+    const p2Before = s().players[1].cash;
+    s().endTurn();
+    // 利息 8%（8万）を払い、残る現金からバッファ50万を除いた分で全額返済
+    expect(s().payableOf('p1')).toBe(0);
+    expect(s().players[0].cash).toBe(2_000_000 - 80_000 - 1_000_000);
+    expect(s().players[1].cash).toBe(p2Before + 80_000 + 1_000_000);
   });
 
   it('債務超過の会社が倒産すると、売掛金を持つ取引先へ損失が連鎖する', () => {
@@ -448,11 +573,13 @@ describe('gameStore — 経営投資（補助金 / SaaS / DX）', () => {
     });
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
-    // マッチング上乗せ 1.2 倍
-    const fee = Math.round(BRANCH_SPECS[2].fee * 1.2);
+    // マッチング上乗せ 1.25 倍・即金はその半分
+    const fee = Math.round(BRANCH_SPECS[2].fee * 1.25);
+    const cashHalf = Math.round(fee * 0.5);
     s().completeMove();
-    expect(s().players[0].cash).toBe(p1Before - fee);
-    expect(s().players[1].cash).toBe(p2Before + fee);
+    expect(s().players[0].cash).toBe(p1Before - cashHalf);
+    expect(s().players[1].cash).toBe(p2Before + cashHalf);
+    expect(s().payableOf('p1')).toBe(fee - cashHalf);
   });
 
   it('補助金：過疎地域への出店は投資額の一部が戻る', () => {

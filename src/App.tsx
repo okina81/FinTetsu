@@ -5,7 +5,9 @@ import {
   MAX_TURN,
   formatMan,
   economyLabel,
+  DEVELOP_BONUS,
 } from '@/store/gameStore';
+import { arrivalBonus } from '@/game/destination';
 import { useCpuController } from '@/hooks/useCpuController';
 import { useAudio } from '@/hooks/useAudio';
 import { useSettingsStore, GAME_SPEEDS } from '@/store/settingsStore';
@@ -70,6 +72,7 @@ export default function App() {
           <span className="rounded-full bg-blueberry-600 px-3 py-1 font-data text-smoke-gray">
             ターン <span className="text-off-white">{turn}</span>/{MAX_TURN}
           </span>
+          <DestinationChip />
           <EconomyGauge />
           <button
             type="button"
@@ -288,7 +291,7 @@ function PlayerCard({
   );
 }
 
-/** 指定プレイヤーの拠点一覧。 */
+/** 指定プレイヤーの拠点一覧。自分の行動フェーズ中は時価で売却できる。 */
 function BranchList({
   ownerId,
   branches,
@@ -298,6 +301,14 @@ function BranchList({
   branches: Record<string, { ownerId: string; level: 1 | 2 | 3 | 4 | 5 }>;
   develop: Record<string, number>;
 }) {
+  const phase = useGameStore((s) => s.phase);
+  const players = useGameStore((s) => s.players);
+  const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
+  const sellBranch = useGameStore((s) => s.sellBranch);
+  const branchMarketValue = useGameStore((s) => s.branchMarketValue);
+
+  const me = players[currentPlayerIndex];
+  const canSell = phase === 'action' && !me?.isCpu && me?.id === ownerId;
   const owned = Object.entries(branches).filter(
     ([, b]) => b.ownerId === ownerId,
   );
@@ -315,9 +326,9 @@ function BranchList({
             return (
               <li
                 key={cid}
-                className="flex items-center justify-between rounded-pop bg-blueberry-600 px-3 py-1.5 text-xs shadow-pop"
+                className="flex items-center justify-between gap-1.5 rounded-pop bg-blueberry-600 px-3 py-1.5 text-xs shadow-pop"
               >
-                <span>
+                <span className="min-w-0">
                   {CITY_BY_ID[cid]?.name}{' '}
                   <span className="text-smoke-gray">
                     Lv{b.level} {spec.name}
@@ -328,8 +339,20 @@ function BranchList({
                     </span>
                   )}
                 </span>
-                <span className="font-data text-finance-gold">
-                  {formatMan(spec.revenue)}/T
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span className="font-data text-finance-gold">
+                    {formatMan(spec.revenue)}/T
+                  </span>
+                  {canSell && (
+                    <button
+                      type="button"
+                      onClick={() => sellBranch(cid)}
+                      title={`時価 ${formatMan(branchMarketValue(cid))} で売却（景気で変動）`}
+                      className="rounded-pop bg-market-red/80 px-1.5 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:translate-y-0.5"
+                    >
+                      売却
+                    </button>
+                  )}
                 </span>
               </li>
             );
@@ -452,7 +475,7 @@ function ActionBar() {
           type="button"
           onClick={toggleSaas}
           className={a.saas ? primary : ghost}
-          title="ビジネスマッチングSaaS：取引額+20% / 買掛金利息を軽減 / 補助金UP"
+          title="ビジネスマッチングSaaS：取引額+25% / 買掛金利息を軽減 / 補助金UP"
         >
           {a.saas ? '🔗 SaaS加入中' : `🔗 SaaS加入 ${formatMan(a.saasFee)}/T`}
         </button>
@@ -491,6 +514,29 @@ function MessageBanner() {
         {text}
       </p>
     </div>
+  );
+}
+
+/** 目的地レースの現在の目的地と到着ボーナス。クリックでその都市の情報を開く。 */
+function DestinationChip() {
+  const destination = useGameStore((s) => s.destination);
+  const turn = useGameStore((s) => s.turn);
+  const inspectCity = useGameStore((s) => s.inspectCity);
+  if (!destination) return null;
+  const city = CITY_BY_ID[destination];
+  return (
+    <button
+      type="button"
+      onClick={() => inspectCity(destination)}
+      title="目的地に一番乗りすると到着ボーナス！"
+      className="flex items-center gap-1.5 rounded-full border border-finance-gold/60 bg-blueberry-600 px-3 py-1 shadow-pop transition hover:brightness-110"
+    >
+      <span>🎯</span>
+      <span className="font-bold text-finance-gold">{city?.name}</span>
+      <span className="font-data text-[11px] text-smoke-gray">
+        +{formatMan(arrivalBonus(turn))}
+      </span>
+    </button>
   );
 }
 
@@ -537,9 +583,9 @@ function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
       </h1>
       <p className="mt-2 font-display text-2xl text-candy-pink">フィン鉄</p>
       <p className="mt-5 max-w-md text-center text-sm leading-relaxed text-off-white/90">
-        中小企業の社長として全国に出店し、取引を広げて
+        中小企業の社長として目的地を目指して日本中を駆け、
         <br />
-        会社を育て、資産日本一を目指せ！
+        出店と取引で会社を育て、資産日本一を目指せ！
       </p>
       <div className="mt-8 flex flex-col items-center gap-3">
         <button
@@ -567,7 +613,7 @@ function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
         </button>
       </div>
       <p className="mt-6 rounded-full bg-blueberry-600/70 px-4 py-1 font-data text-[11px] text-smoke-gray">
-        あなた + ライバル社長 3人 ／ 100ターン or 総資産1億円で決着
+        あなた + ライバル社長 3人 ／ {MAX_TURN}ターン or 総資産1億円で決着
       </p>
     </div>
   );
@@ -809,7 +855,8 @@ function CityPopup() {
         </span>
         {dev > 0 && (
           <span className="col-span-2 text-leaf-green">
-            地域育成 {'🌱'.repeat(Math.min(dev, 3))} (+{dev * 15}% 収益)
+            地域育成 {'🌱'.repeat(Math.min(dev, 3))} (+
+            {Math.round(dev * DEVELOP_BONUS * 100)}% 収益)
           </span>
         )}
       </div>
