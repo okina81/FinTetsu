@@ -10,6 +10,17 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          phaser: ['phaser'],
+          vendor: ['react', 'react-dom', 'zustand'],
+        },
+      },
+    },
+  },
   server: {
     // PORT 環境変数があれば優先（プレビューツール等がポートを割り当てる場合）
     port: Number(process.env.PORT) || 5173,
