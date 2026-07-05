@@ -51,6 +51,9 @@ export class GameScene extends Phaser.Scene {
     cam.setBackgroundColor(HEX.mapGround);
     cam.setBounds(0, 0, BOARD_W, BOARD_H);
 
+    // タッチデバイスでの2本指ピンチズームを使うため、2つ目のポインタを有効化
+    this.input.addPointer(1);
+
     this.mapLayer = new MapLayer(this);
     this.pieceLayer = new PieceLayer(this);
 
@@ -279,6 +282,7 @@ export class GameScene extends Phaser.Scene {
   /**
    * ドラッグでパン、ホイールでカーソル位置基準ズーム、軽いタップで駅を選択。
    * ホバー中の駅は白リング＋pointer カーソルで示す。ミニマップで一気に移動。
+   * タッチデバイスでは2本指ピンチでのズームにも対応する（実装タスク 2）。
    */
   private setupCameraControls(): void {
     const cam = this.cameras.main;
@@ -287,6 +291,12 @@ export class GameScene extends Phaser.Scene {
     let onMinimap = false;
     let moved = 0;
     canvas.style.cursor = 'grab';
+
+    // ピンチズーム用の状態。2本指が同時に触れている間はパン／クリック判定を止める。
+    let pinching = false;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+    let pinchMidWorld = { x: 0, y: 0 };
 
     const inMinimap = (px: number, py: number) => {
       const c = this.minimapCam;
@@ -305,7 +315,55 @@ export class GameScene extends Phaser.Scene {
       cam.centerOn(wp.x, wp.y);
     };
 
+    /** 現在アクティブな（画面に触れている）ポインタを最大2本まで返す。 */
+    const activePointers = (): Phaser.Input.Pointer[] => {
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+      return [p1, p2].filter((p): p is Phaser.Input.Pointer => !!p && p.isDown);
+    };
+
+    const distanceOf = (a: Phaser.Input.Pointer, b: Phaser.Input.Pointer) =>
+      Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
+    const midpointOf = (a: Phaser.Input.Pointer, b: Phaser.Input.Pointer) => ({
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    });
+
+    /** 2本指の距離変化からズームし、指の中点を画面上の同じ位置に保つ。 */
+    const updatePinch = () => {
+      const pts = activePointers();
+      if (pts.length < 2) return;
+      const [a, b] = pts;
+      const dist = Math.max(1, distanceOf(a, b));
+      if (!pinching) {
+        pinching = true;
+        dragging = false; // 1本指パンとの競合を防ぐ
+        pinchStartDist = dist;
+        pinchStartZoom = cam.zoom;
+        const mid = midpointOf(a, b);
+        pinchMidWorld = cam.getWorldPoint(mid.x, mid.y);
+        return;
+      }
+      const z = Phaser.Math.Clamp(
+        pinchStartZoom * (dist / pinchStartDist),
+        GameScene.MIN_ZOOM,
+        GameScene.MAX_ZOOM,
+      );
+      cam.setZoom(z);
+      cam.preRender();
+      // ピンチ開始時に指の中点にあったワールド座標を、常に現在の中点へ再び合わせる
+      const mid = midpointOf(a, b);
+      const nowWorld = cam.getWorldPoint(mid.x, mid.y);
+      cam.scrollX += pinchMidWorld.x - nowWorld.x;
+      cam.scrollY += pinchMidWorld.y - nowWorld.y;
+      this.mapLayer?.applyLOD(z);
+    };
+
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (activePointers().length >= 2) {
+        updatePinch();
+        return;
+      }
       if (inMinimap(p.x, p.y)) {
         onMinimap = true;
         jumpFromMinimap(p.x, p.y);
@@ -316,10 +374,15 @@ export class GameScene extends Phaser.Scene {
       canvas.style.cursor = 'grabbing';
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (activePointers().length >= 2) {
+        updatePinch();
+        return;
+      }
       if (!p.isDown) {
         this.updateHover(p);
         return;
       }
+      if (pinching) return; // 指を1本離した直後の名残りイベントは無視
       if (onMinimap) {
         jumpFromMinimap(p.x, p.y);
         return;
@@ -333,6 +396,18 @@ export class GameScene extends Phaser.Scene {
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       canvas.style.cursor = this.hoverCityId ? 'pointer' : 'grab';
+      if (activePointers().length >= 1) {
+        // まだもう1本触れている＝ピンチの途中で1本離しただけなので継続
+        return;
+      }
+      if (pinching) {
+        // ピンチ終了。指を離した際のタップ判定（駅クリック等）を抑制する
+        pinching = false;
+        onMinimap = false;
+        dragging = false;
+        moved = 0;
+        return;
+      }
       if (onMinimap) {
         onMinimap = false;
         return;

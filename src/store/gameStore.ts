@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import type { Branch, GamePhase, TradeCredit, Player } from '@/game/types';
+import type {
+  Branch,
+  GamePhase,
+  TradeCredit,
+  Player,
+  GameConfig,
+  LogEntry,
+} from '@/game/types';
 import {
   canStep,
   nextStepToward,
@@ -18,13 +25,14 @@ import {
 } from '@/game/branchSpec';
 import { pickDestination, arrivalBonus } from '@/game/destination';
 import { drawEventCard, type EventCard } from '@/game/eventCards';
+import { PERSONA_NAMES, CPU_STYLE_ORDER } from '@/game/cpuPersona';
 import { storage } from '@/lib/persist';
 
 /** 到着時にイベントカードを引く確率（取引・目的地到着マスを除く）。 */
 const EVENT_CHANCE = 0.35;
 
 /** セーブデータの localStorage キーと、保存する状態のスナップショット型。 */
-const SAVE_KEY = 'fintetsu:save:v2';
+const SAVE_KEY = 'fintetsu:save:v3';
 type SavedGame = {
   turn: number;
   players: Player[];
@@ -34,17 +42,55 @@ type SavedGame = {
   develop: Record<string, number>;
   credits: TradeCredit[];
   destination: string | null;
+  config: GameConfig;
+  log: LogEntry[];
+  assetHistory: Record<string, number[]>;
 };
 
-/** 買掛金（取引信用）に毎ターンかかる金利相当のコスト（8%）。膨らむと資金繰りを圧迫。 */
-const TRADE_CREDIT_RATE = 0.08;
-/** 買掛金の自動繰上返済で手元に残す現金バッファ。 */
-const REPAY_RESERVE = 500_000;
+/** 買掛金（取引信用）に毎ターンかかる金利相当のコスト（26%）。膨らむと資金繰りを圧迫。 */
+export const TRADE_CREDIT_RATE = 0.26;
+/** 買掛金・借入の自動繰上返済で手元に残す現金バッファ（大きめ＝掛けが残り連鎖倒産の網が育つ）。 */
+export const REPAY_RESERVE = 5_000_000;
+
+/** 銀行借入の毎ターン金利（通常）。金融テーマの核。 */
+const LOAN_RATE = 0.04;
+/** 銀行借入の毎ターン金利（格付け BB 以下の高リスク企業）。 */
+const LOAN_RATE_RISKY = 0.09;
+/** 借入・返済額の丸め単位（10万円）。 */
+const LOAN_ROUND = 100_000;
+
+/** 格付けごとの借入限度係数（総資産に対する上限比率）。BBB 未満は新規借入不可。 */
+const LOAN_LTV: Record<string, number> = {
+  AAA: 0.6,
+  AA: 0.5,
+  A: 0.4,
+  BBB: 0.25,
+};
 /** 自己資本比率の危険ライン（8%）。下回ると信用不安・危険水域。 */
 export const CAPITAL_FLOOR = 0.08;
 
 let creditSeq = 0;
 const nextCreditId = (): string => `C${++creditSeq}`;
+
+let logSeq = 0;
+/** ログの保持上限（超えた分は古いものから捨てる）。 */
+const LOG_MAX = 300;
+
+/**
+ * ログを 1 件追記した新しい配列を返す（最大 LOG_MAX 件）。
+ * message を set する主要箇所で併せて呼ぶ。
+ */
+function appendLog(
+  log: LogEntry[],
+  turn: number,
+  text: string,
+  category: LogEntry['category'],
+  playerId?: string,
+): LogEntry[] {
+  const entry: LogEntry = { id: ++logSeq, turn, text, category, playerId };
+  const next = [...log, entry];
+  return next.length > LOG_MAX ? next.slice(next.length - LOG_MAX) : next;
+}
 
 /** プレイヤーの買掛金（取引先に後払いで負っている代金）の総額＝負債。 */
 function payablesOf(credits: TradeCredit[], id: string): number {
@@ -102,7 +148,7 @@ function branchEquity(
   }
   return v;
 }
-/** 純資産 = 現金 + 拠点時価 + 売掛金 − 買掛金。 */
+/** 純資産 = 現金 + 拠点時価 + 売掛金 − 買掛金 − 借入。 */
 function netWorth(
   player: Player,
   branches: Record<string, Branch>,
@@ -113,7 +159,8 @@ function netWorth(
     player.cash +
     branchEquity(player, branches, economy) +
     receivablesOf(credits, player.id) -
-    payablesOf(credits, player.id)
+    payablesOf(credits, player.id) -
+    player.debt
   );
 }
 /** 総資産（自己資本比率の分母）＝純資産 + 買掛金 = 現金 + 拠点 + 売掛金。 */
@@ -154,8 +201,29 @@ export function ratingOf(ratio: number, bankrupt: boolean): string {
   return 'CCC';
 }
 
+/**
+ * 現在の追加借入可能額（円・10万円単位に切り捨て）。
+ * 限度額 = 総資産 × 格付け係数 − 既存 debt。BBB 未満は 0（新規借入不可）。
+ */
+function borrowLimitOf(
+  player: Player,
+  branches: Record<string, Branch>,
+  credits: TradeCredit[],
+  economy: EconomyLevel,
+): number {
+  if (player.bankrupt) return 0;
+  const ratio = capitalRatioOf(player, branches, credits, economy);
+  const rating = ratingOf(ratio, player.bankrupt);
+  const ltv = LOAN_LTV[rating];
+  if (ltv == null) return 0; // BB 以下は新規借入不可
+  const gross = grossAssets(player, branches, credits, economy);
+  const room =
+    Math.floor((gross * ltv - player.debt) / LOAN_ROUND) * LOAN_ROUND;
+  return Math.max(0, room);
+}
+
 /** 取引代金のうち即金で払う割合。残りは商慣行として掛け（買掛金）になる。 */
-const CASH_SETTLE_RATIO = 0.5;
+export const CASH_SETTLE_RATIO = 0.15;
 
 /** 拠点買収（M&A）のプレミアム倍率。時価に上乗せしないと売り手が応じない想定。 */
 const ACQUIRE_PREMIUM = 1.5;
@@ -231,9 +299,9 @@ function resolveDefaults(
     );
     if (!victim) break;
     failed.push(victim.id);
-    // 倒産：手元現金は消し、拠点は失われ（評価額は毀損）、絡む取引信用は消滅。
+    // 倒産：手元現金・借入は消し、拠点は失われ（評価額は毀損）、絡む取引信用は消滅。
     ps = ps.map((p) =>
-      p.id === victim.id ? { ...p, bankrupt: true, cash: 0 } : p,
+      p.id === victim.id ? { ...p, bankrupt: true, cash: 0, debt: 0 } : p,
     );
     br = Object.fromEntries(
       Object.entries(br).filter(([, b]) => b.ownerId !== victim.id),
@@ -253,9 +321,18 @@ function resolveDefaults(
  * 購読する。CPU の自動操作は useCpuController（React 側）が駆動する。
  */
 
+/** 既定の最大ターン数（表示用フォールバック。実際は config.maxTurn を使う）。 */
 const MAX_TURN = 30;
 const START_CASH = 3_000_000;
 const VICTORY_ASSETS = 100_000_000; // 特殊勝利：総資産1億円
+
+/** 既定のゲーム設定（あなた / CPU3 / normal / 30ターン）。 */
+const DEFAULT_CONFIG: GameConfig = {
+  playerName: 'あなた',
+  cpuCount: 3,
+  difficulty: 'normal',
+  maxTurn: MAX_TURN,
+};
 
 /** 地域育成 1 段ごとの収益ブースト（+25%）。 */
 export const DEVELOP_BONUS = 0.25;
@@ -325,29 +402,46 @@ const clampEconomy = (n: number): EconomyLevel =>
 
 /** イベントカード cashPct の最小・最大振れ幅（円）。 */
 const EVENT_CASH_MIN = 500_000;
-const EVENT_CASH_MAX = 10_000_000;
+const EVENT_CASH_MAX = 16_000_000;
 
 /** 全プレイヤー共通のスタート駅。目的地レースは公平な同一地点から始める。 */
 const START_CITY = 'tokyo';
 
-/** プレイヤー初期配置（人間1 + CPU3）。目的地レースのため全員同じ駅から。 */
-const PLAYER_SEED: Array<Pick<Player, 'id' | 'name' | 'isCpu' | 'position'>> = [
-  { id: 'p1', name: 'あなた', isCpu: false, position: START_CITY },
-  { id: 'p2', name: 'ライバル社A', isCpu: true, position: START_CITY },
-  { id: 'p3', name: 'ライバル社B', isCpu: true, position: START_CITY },
-  { id: 'p4', name: 'ライバル社C', isCpu: true, position: START_CITY },
-];
-
-function makePlayers(): Player[] {
-  return PLAYER_SEED.map((seed, i) => ({
-    ...seed,
-    color: PLAYER_COLORS[i],
-    cash: START_CASH,
-    debt: 0,
-    bankrupt: false,
-    dx: 0,
-    saas: false,
-  }));
+/**
+ * config に沿ってプレイヤーを生成する（人間1 + CPU cpuCount）。
+ * 目的地レースのため全員同じ駅から。CPU は登場順のペルソナ名を持つ。
+ */
+function makePlayers(config: GameConfig): Player[] {
+  const players: Player[] = [
+    {
+      id: 'p1',
+      name: config.playerName || 'あなた',
+      isCpu: false,
+      position: START_CITY,
+      color: PLAYER_COLORS[0],
+      cash: START_CASH,
+      debt: 0,
+      bankrupt: false,
+      dx: 0,
+      saas: false,
+    },
+  ];
+  for (let i = 0; i < config.cpuCount; i++) {
+    const style = CPU_STYLE_ORDER[i % CPU_STYLE_ORDER.length];
+    players.push({
+      id: `p${i + 2}`,
+      name: PERSONA_NAMES[style],
+      isCpu: true,
+      position: START_CITY,
+      color: PLAYER_COLORS[i + 1],
+      cash: START_CASH,
+      debt: 0,
+      bankrupt: false,
+      dx: 0,
+      saas: false,
+    });
+  }
+  return players;
 }
 
 /**
@@ -428,9 +522,15 @@ export type GameStore = {
   inspectCityId: string | null;
   /** マップ上でマウスホバー中の都市 id（経路プレビューの強調に使う）。 */
   hoverCityId: string | null;
+  /** ゲームセットアップ設定（プレイヤー名・CPU数・難易度・最大ターン）。 */
+  config: GameConfig;
+  /** 出来事ログ（最大 300 件・古いものから捨てる）。 */
+  log: LogEntry[];
+  /** プレイヤー id -> ラウンドごとの総資産推移（リザルトのグラフ用）。 */
+  assetHistory: Record<string, number[]>;
 
   // --- アクション ---
-  startGame: () => void;
+  startGame: (config?: Partial<GameConfig>) => void;
   /** 都市情報ポップアップを開く / 閉じる。 */
   inspectCity: (cityId: string | null) => void;
   /** マップのホバー都市を設定（GameScene から）。 */
@@ -460,6 +560,10 @@ export type GameStore = {
   investDX: () => void;
   /** 経営支援SaaS（ビジネスマッチング）の加入 / 解約を切り替える。 */
   toggleSaas: () => void;
+  /** 銀行から借入する（10万円単位・限度額まで）。現金が増え debt が増える。 */
+  borrow: (amount: number) => void;
+  /** 借入を任意返済する（現金から debt を減らす）。 */
+  repayLoan: (amount: number) => void;
   /** 引いたイベントカードの効果を適用し、行動フェーズへ進む。 */
   applyEventCard: () => void;
   endTurn: () => void;
@@ -480,6 +584,8 @@ export type GameStore = {
   totalAssets: (playerId: string) => number;
   /** プレイヤーの買掛金（取引信用の負債）の総額。 */
   payableOf: (playerId: string) => number;
+  /** プレイヤーの銀行借入残高。 */
+  debtOf: (playerId: string) => number;
   /** 拠点の現在の時価（売却額）。未出店なら 0。 */
   branchMarketValue: (cityId: string) => number;
   /** プレイヤーの自己資本比率（0〜1）と信用格付け。 */
@@ -503,6 +609,10 @@ export type GameStore = {
     canAcquire: boolean;
     /** 買収費用（時価 × プレミアム）。買収不可なら 0。 */
     acquireCost: number;
+    /** 現在の追加借入可能額（10万円単位）。 */
+    borrowLimit: number;
+    /** 新規借入できるか（借入可能額 > 0）。 */
+    canBorrow: boolean;
   };
 };
 
@@ -516,7 +626,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turn: 1,
   phase: 'roll',
   dice: null,
-  players: makePlayers(),
+  players: makePlayers(DEFAULT_CONFIG),
   currentPlayerIndex: 0,
   stepsRemaining: 0,
   movePath: [],
@@ -534,12 +644,47 @@ export const useGameStore = create<GameStore>((set, get) => ({
   started: false,
   inspectCityId: null,
   hoverCityId: null,
+  config: DEFAULT_CONFIG,
+  log: [],
+  assetHistory: {},
 
-  startGame: () => {
+  startGame: (partial) => {
+    const config: GameConfig = { ...DEFAULT_CONFIG, ...partial };
+    const players = makePlayers(config);
     const dest = pickDestination(START_CITY);
+    const economy: EconomyLevel = 3;
+    // ターン1開始時点の総資産を履歴の初期値として記録
+    const assetHistory: Record<string, number[]> = {};
+    for (const p of players) {
+      assetHistory[p.id] = [assetsOf(p, {}, [], economy)];
+    }
     set({
-      started: true,
+      turn: 1,
+      phase: 'roll',
+      dice: null,
+      players,
+      currentPlayerIndex: 0,
+      stepsRemaining: 0,
+      movePath: [],
+      pendingSteps: [],
+      fastForward: false,
+      branches: {},
+      economy,
+      develop: {},
+      credits: [],
       destination: dest,
+      activeCard: null,
+      winnerId: null,
+      started: true,
+      inspectCityId: null,
+      config,
+      log: appendLog(
+        [],
+        1,
+        `ゲーム開始！ 最初の目的地は ${CITY_BY_ID[dest]?.name}`,
+        'system',
+      ),
+      assetHistory,
       message: `🎯 最初の目的地は ${CITY_BY_ID[dest]?.name}！ サイコロを振って移動しよう`,
     });
   },
@@ -660,6 +805,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop,
       branches,
       credits,
+      log,
+      turn,
     } = get();
     if (phase !== 'event' || !activeCard) return;
     const me = players[currentPlayerIndex];
@@ -727,6 +874,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
 
+    const message = `🃏 ${activeCard.title}：${detail}`;
     set({
       players: players2,
       credits: credits2,
@@ -734,12 +882,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop: nextDevelop,
       activeCard: null,
       phase: 'action',
-      message: `🃏 ${activeCard.title}：${detail}`,
+      log: appendLog(log, turn, message, 'event', me.id),
+      message,
     });
   },
 
   buildBranch: () => {
-    const { phase, players, currentPlayerIndex, branches } = get();
+    const { phase, players, currentPlayerIndex, branches, log, turn } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const cid = me.position;
@@ -750,19 +899,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const cityName = CITY_BY_ID[cid]?.name ?? cid;
     // 過疎地域への出店は地方創生補助金の対象（投資額の一部が戻る）
     const subsidy = cityType === 'rural' ? subsidyFor(cost, me.saas) : 0;
+    const message =
+      `${me.name} は ${cityName} に ${BRANCH_SPECS[1].name}（${formatMan(cost)}）を出店` +
+      (subsidy > 0 ? `（地方創生補助金 +${formatMan(subsidy)}）` : '');
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash - cost + subsidy } : p,
       ),
       branches: { ...branches, [cid]: { ownerId: me.id, level: 1 } },
-      message:
-        `${me.name} は ${cityName} に ${BRANCH_SPECS[1].name}（${formatMan(cost)}）を出店` +
-        (subsidy > 0 ? `（地方創生補助金 +${formatMan(subsidy)}）` : ''),
+      log: appendLog(log, turn, message, 'build', me.id),
+      message,
     });
   },
 
   upgradeBranch: () => {
-    const { phase, players, currentPlayerIndex, branches } = get();
+    const { phase, players, currentPlayerIndex, branches, log, turn } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const cid = me.position;
@@ -772,17 +923,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (me.cash < cost) return;
     const nextLevel = (b.level + 1) as 2 | 3 | 4 | 5;
     const cityName = CITY_BY_ID[cid]?.name ?? cid;
+    const message = `${me.name} は ${cityName} を ${BRANCH_SPECS[nextLevel].name}（${formatMan(cost)}）に強化`;
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash - cost } : p,
       ),
       branches: { ...branches, [cid]: { ownerId: me.id, level: nextLevel } },
-      message: `${me.name} は ${cityName} を ${BRANCH_SPECS[nextLevel].name}（${formatMan(cost)}）に強化`,
+      log: appendLog(log, turn, message, 'build', me.id),
+      message,
     });
   },
 
   sellBranch: (cityId) => {
-    const { phase, players, currentPlayerIndex, branches, economy } = get();
+    const { phase, players, currentPlayerIndex, branches, economy, log, turn } =
+      get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const b = branches[cityId];
@@ -791,17 +945,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const rest = { ...branches };
     delete rest[cityId];
     const cityName = CITY_BY_ID[cityId]?.name ?? cityId;
+    const message = `${me.name} は ${cityName} の拠点を売却（+${formatMan(value)}・${economyLabel(economy)}相場）`;
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash + value } : p,
       ),
       branches: rest,
-      message: `${me.name} は ${cityName} の拠点を売却（+${formatMan(value)}・${economyLabel(economy)}相場）`,
+      log: appendLog(log, turn, message, 'build', me.id),
+      message,
     });
   },
 
   acquireBranch: () => {
-    const { phase, players, currentPlayerIndex, branches, economy } = get();
+    const { phase, players, currentPlayerIndex, branches, economy, log, turn } =
+      get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const cid = me.position;
@@ -812,6 +969,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const price = acquireCostOf(cid, b.level, economy);
     if (me.cash < price) return;
     const cityName = CITY_BY_ID[cid]?.name ?? cid;
+    const message = `🤝 ${me.name} は ${cityName} の ${owner.name} の拠点を ${formatMan(price)} で買収！`;
     set({
       players: players.map((p) => {
         if (p.id === me.id) return { ...p, cash: p.cash - price };
@@ -819,12 +977,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
         return p;
       }),
       branches: { ...branches, [cid]: { ownerId: me.id, level: b.level } },
-      message: `🤝 ${me.name} は ${cityName} の ${owner.name} の拠点を ${formatMan(price)} で買収！`,
+      log: appendLog(log, turn, message, 'trade', me.id),
+      message,
     });
   },
 
   developCity: () => {
-    const { phase, players, currentPlayerIndex, branches, develop } = get();
+    const { phase, players, currentPlayerIndex, branches, develop, log, turn } =
+      get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const cid = me.position;
@@ -833,17 +993,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const cost = developCostOf(b.level);
     if (me.cash < cost) return;
     const cityName = CITY_BY_ID[cid]?.name ?? cid;
+    const message = `${me.name} は ${cityName} の産業を育成（${formatMan(cost)}）→ 売上UP`;
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash - cost } : p,
       ),
       develop: { ...develop, [cid]: (develop[cid] ?? 0) + 1 },
-      message: `${me.name} は ${cityName} の産業を育成（${formatMan(cost)}）→ 売上UP`,
+      log: appendLog(log, turn, message, 'build', me.id),
+      message,
     });
   },
 
   investDX: () => {
-    const { phase, players, currentPlayerIndex } = get();
+    const { phase, players, currentPlayerIndex, log, turn } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     if (me.dx >= DX_MAX) return;
@@ -852,30 +1014,78 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // DX 投資は補助金（ものづくり補助金など）の対象。投資額の一部が戻る。
     const subsidy = subsidyFor(cost, me.saas);
     const nextDx = me.dx + 1;
+    const message =
+      `${me.name} は DX 化に投資（${formatMan(cost)}）→ Lv${nextDx}・全拠点売上+${Math.round(nextDx * DX_BONUS * 100)}%` +
+      (subsidy > 0 ? `（補助金 +${formatMan(subsidy)}）` : '');
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex
           ? { ...p, cash: p.cash - cost + subsidy, dx: nextDx }
           : p,
       ),
-      message:
-        `${me.name} は DX 化に投資（${formatMan(cost)}）→ Lv${nextDx}・全拠点売上+${Math.round(nextDx * DX_BONUS * 100)}%` +
-        (subsidy > 0 ? `（補助金 +${formatMan(subsidy)}）` : ''),
+      log: appendLog(log, turn, message, 'build', me.id),
+      message,
     });
   },
 
   toggleSaas: () => {
-    const { phase, players, currentPlayerIndex } = get();
+    const { phase, players, currentPlayerIndex, log, turn } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const next = !me.saas;
+    const message = next
+      ? `${me.name} は経営支援SaaS（ビジネスマッチング）に加入（月額${formatMan(SAAS_FEE)}）`
+      : `${me.name} は経営支援SaaS を解約`;
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, saas: next } : p,
       ),
-      message: next
-        ? `${me.name} は経営支援SaaS（ビジネスマッチング）に加入（月額${formatMan(SAAS_FEE)}）`
-        : `${me.name} は経営支援SaaS を解約`,
+      log: appendLog(log, turn, message, 'economy', me.id),
+      message,
+    });
+  },
+
+  borrow: (amount) => {
+    const { phase, players, currentPlayerIndex, branches, credits, economy } =
+      get();
+    if (phase !== 'action') return;
+    const me = players[currentPlayerIndex];
+    const limit = borrowLimitOf(me, branches, credits, economy);
+    // 10万円単位に丸め、限度額でクランプ
+    const want = Math.floor(amount / LOAN_ROUND) * LOAN_ROUND;
+    const take = Math.min(Math.max(0, want), limit);
+    if (take <= 0) return;
+    const { log, turn } = get();
+    const message = `🏦 ${me.name} は銀行から ${formatMan(take)} を借入（借入残高 ${formatMan(me.debt + take)}）`;
+    set({
+      players: players.map((p, i) =>
+        i === currentPlayerIndex
+          ? { ...p, cash: p.cash + take, debt: p.debt + take }
+          : p,
+      ),
+      log: appendLog(log, turn, message, 'loan', me.id),
+      message,
+    });
+  },
+
+  repayLoan: (amount) => {
+    const { phase, players, currentPlayerIndex, log, turn } = get();
+    if (phase !== 'action') return;
+    const me = players[currentPlayerIndex];
+    if (me.debt <= 0) return;
+    // 現金・借入残高の範囲でクランプ（10万円単位）
+    const want = Math.floor(amount / LOAN_ROUND) * LOAN_ROUND;
+    const pay = Math.min(Math.max(0, want), me.debt, me.cash);
+    if (pay <= 0) return;
+    const message = `🏦 ${me.name} は借入を ${formatMan(pay)} 返済（借入残高 ${formatMan(me.debt - pay)}）`;
+    set({
+      players: players.map((p, i) =>
+        i === currentPlayerIndex
+          ? { ...p, cash: p.cash - pay, debt: p.debt - pay }
+          : p,
+      ),
+      log: appendLog(log, turn, message, 'loan', me.id),
+      message,
     });
   },
 
@@ -890,6 +1100,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop,
       credits,
       destination,
+      config,
+      log,
+      assetHistory,
     } = get();
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
@@ -949,6 +1162,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
       });
     }
 
+    // 銀行借入の金利：借入残高に毎ターン利息が発生し、現金から支払う（銀行へ消える）。
+    // 格付け BB 以下の高リスク企業は金利が上がる。払えなければ現金マイナス→倒産判定。
+    let loanInterest = 0;
+    if (me.debt > 0) {
+      const ratio = capitalRatioOf(me, branches2, credits2, economy);
+      const rating = ratingOf(ratio, me.bankrupt);
+      // BBB 以上（LOAN_LTV に載る格付け）は通常金利、BB 以下は高金利。
+      const loanRate = LOAN_LTV[rating] != null ? LOAN_RATE : LOAN_RATE_RISKY;
+      loanInterest = Math.round(me.debt * loanRate);
+      players2 = players2.map((p) =>
+        p.id === me.id ? { ...p, cash: p.cash - loanInterest } : p,
+      );
+    }
+
     // 買掛金の自動繰上返済：余剰現金（バッファを超える分）で掛けを返す。
     // 現金に余裕があれば無利息のうちに返し終わり、攻めた経営ほど掛けが残る。
     let repaid = 0;
@@ -976,17 +1203,63 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
 
+    // 借入の自動繰上返済：買掛金を返し終えたあとの余剰現金で借入も返す。
+    // 「買掛金 → 借入」の順で、無駄な利息を避けつつ攻めた経営ほど負債が残る。
+    let loanRepaid = 0;
+    {
+      const meNow = players2.find((p) => p.id === me.id)!;
+      const avail = meNow.cash - REPAY_RESERVE;
+      if (avail > 0 && meNow.debt > 0) {
+        loanRepaid = Math.min(avail, meNow.debt);
+        players2 = players2.map((p) =>
+          p.id === me.id
+            ? { ...p, cash: p.cash - loanRepaid, debt: p.debt - loanRepaid }
+            : p,
+        );
+      }
+    }
+
     // 連鎖倒産を解決（倒産・拠点喪失・取引信用の消滅・伝播）
     const settled = resolveDefaults(players2, branches2, credits2, economy);
     players2 = settled.players;
     branches2 = settled.branches;
     credits2 = settled.credits;
+    const failedNames = settled.failed.map(
+      (id) => players.find((p) => p.id === id)?.name ?? id,
+    );
     const failedMsg =
-      settled.failed.length > 0
-        ? ` 💥 ${settled.failed
-            .map((id) => players.find((p) => p.id === id)?.name ?? id)
-            .join(' → ')} が倒産！`
-        : '';
+      failedNames.length > 0 ? ` 💥 ${failedNames.join(' → ')} が倒産！` : '';
+
+    // ログ：まずターン収支、続けて倒産があれば記録する。
+    let log2 = log;
+    {
+      const flowsLog: string[] = [];
+      if (revenue > 0) flowsLog.push(`売上 ${formatMan(revenue)}`);
+      if (interestPaid > 0)
+        flowsLog.push(`買掛金利息 −${formatMan(interestPaid)}`);
+      if (loanInterest > 0)
+        flowsLog.push(`借入金利 −${formatMan(loanInterest)}`);
+      if (repaid > 0) flowsLog.push(`買掛返済 −${formatMan(repaid)}`);
+      if (loanRepaid > 0) flowsLog.push(`借入返済 −${formatMan(loanRepaid)}`);
+      if (saasFee > 0) flowsLog.push(`SaaS −${formatMan(saasFee)}`);
+      if (flowsLog.length > 0) {
+        log2 = appendLog(
+          log2,
+          turn,
+          `${me.name}：${flowsLog.join(' / ')}`,
+          'economy',
+          me.id,
+        );
+      }
+    }
+    if (failedNames.length > 0) {
+      log2 = appendLog(
+        log2,
+        turn,
+        `💥 ${failedNames.join(' → ')} が倒産！`,
+        'bankrupt',
+      );
+    }
 
     // 次の手番：倒産した会社は飛ばす。一周回ったらターン+1。
     const alive = players2.filter((p) => !p.bankrupt);
@@ -1005,6 +1278,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
       nextEconomy = clampEconomy(economy + drift);
     }
 
+    // ラウンドが一周したら、全プレイヤーの総資産を履歴に push（リザルトのグラフ用）。
+    let assetHistory2 = assetHistory;
+    if (wrapped) {
+      assetHistory2 = { ...assetHistory };
+      for (const p of players2) {
+        const prev = assetHistory2[p.id] ?? [];
+        assetHistory2[p.id] = [
+          ...prev,
+          assetsOf(p, branches2, credits2, nextEconomy),
+        ];
+      }
+    }
+
     // 勝敗判定（純資産は credits・時価を反映）。倒産者は対象外。
     const contenders = alive.length > 0 ? alive : players2;
     const argmax = contenders.reduce((best, p) =>
@@ -1020,22 +1306,37 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // 自分以外の全社が倒産したら即終了（連鎖倒産による勝利）。
     if (alive.length <= 1) {
       storage.remove(SAVE_KEY);
+      const winnerName = alive[0]?.name ?? argmax.name;
       set({
         players: players2,
         branches: branches2,
         credits: credits2,
+        assetHistory: assetHistory2,
+        log: appendLog(
+          log2,
+          nextTurn,
+          `ライバルが全社倒産！ ${winnerName} の勝利`,
+          'system',
+        ),
         phase: 'gameover',
         winnerId: alive[0]?.id ?? argmax.id,
-        message: `ライバルが全社倒産！ 生き残った ${alive[0]?.name ?? argmax.name} の勝利`,
+        message: `ライバルが全社倒産！ 生き残った ${winnerName} の勝利`,
       });
       return;
     }
-    if (nextTurn > MAX_TURN) {
+    if (nextTurn > config.maxTurn) {
       storage.remove(SAVE_KEY);
       set({
         players: players2,
         branches: branches2,
         credits: credits2,
+        assetHistory: assetHistory2,
+        log: appendLog(
+          log2,
+          turn,
+          `ゲーム終了！ 勝者は ${argmax.name}`,
+          'system',
+        ),
         phase: 'gameover',
         winnerId: argmax.id,
         message: `ゲーム終了！ 勝者は ${argmax.name}`,
@@ -1048,11 +1349,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
         players: players2,
         branches: branches2,
         credits: credits2,
+        assetHistory: assetHistory2,
+        log: appendLog(
+          log2,
+          turn,
+          `${richReached.name} が総資産1億円を達成！`,
+          'system',
+        ),
         phase: 'gameover',
         winnerId: richReached.id,
         message: `${richReached.name} が総資産1億円を達成！`,
       });
       return;
+    }
+
+    // 景気変動があればログに記録
+    if (nextEconomy !== economy) {
+      log2 = appendLog(
+        log2,
+        nextTurn,
+        `景気が${nextEconomy > economy ? '上昇' : '悪化'} → ${economyLabel(nextEconomy)}`,
+        'economy',
+      );
     }
 
     // 安定点（次プレイヤーの roll 直前）で自動セーブ
@@ -1065,6 +1383,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop,
       credits: credits2,
       destination,
+      config,
+      log: log2,
+      assetHistory: assetHistory2,
     } satisfies SavedGame);
 
     const next = players2[nextIndex];
@@ -1075,7 +1396,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const flows: string[] = [];
     if (revenue > 0) flows.push(`売上 ${formatMan(revenue)}`);
     if (interestPaid > 0) flows.push(`買掛金利息 −${formatMan(interestPaid)}`);
+    if (loanInterest > 0) flows.push(`借入金利 −${formatMan(loanInterest)}`);
     if (repaid > 0) flows.push(`買掛返済 −${formatMan(repaid)}`);
+    if (loanRepaid > 0) flows.push(`借入返済 −${formatMan(loanRepaid)}`);
     if (saasFee > 0) flows.push(`SaaS −${formatMan(saasFee)}`);
     const flowMsg =
       flows.length > 0 ? `${me.name}：${flows.join(' / ')} → ` : '';
@@ -1086,6 +1409,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       currentPlayerIndex: nextIndex,
       turn: nextTurn,
       economy: nextEconomy,
+      log: log2,
+      assetHistory: assetHistory2,
       dice: null,
       stepsRemaining: 0,
       movePath: [],
@@ -1097,23 +1422,38 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   reset: () => {
+    // 直近の config でリスタート。
+    const config = get().config;
+    const players = makePlayers(config);
     const dest = pickDestination(START_CITY);
+    const economy: EconomyLevel = 3;
+    const assetHistory: Record<string, number[]> = {};
+    for (const p of players) {
+      assetHistory[p.id] = [assetsOf(p, {}, [], economy)];
+    }
     set({
       turn: 1,
       phase: 'roll',
       dice: null,
-      players: makePlayers(),
+      players,
       currentPlayerIndex: 0,
       stepsRemaining: 0,
       movePath: [],
       pendingSteps: [],
       fastForward: false,
       branches: {},
-      economy: 3,
+      economy,
       develop: {},
       credits: [],
       destination: dest,
       activeCard: null,
+      log: appendLog(
+        [],
+        1,
+        `ゲーム開始！ 最初の目的地は ${CITY_BY_ID[dest]?.name}`,
+        'system',
+      ),
+      assetHistory,
       message: `🎯 最初の目的地は ${CITY_BY_ID[dest]?.name}！ サイコロを振って移動しよう`,
       winnerId: null,
       started: true, // リプレイはタイトルを経由せず即開始
@@ -1131,6 +1471,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop,
       credits,
       destination,
+      config,
+      log,
+      assetHistory,
     } = get();
     const snapshot: SavedGame = {
       turn,
@@ -1141,6 +1484,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       develop,
       credits,
       destination,
+      config,
+      log,
+      assetHistory,
     };
     storage.setJSON(SAVE_KEY, snapshot);
     set({ message: '💾 セーブしました' });
@@ -1161,6 +1507,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       destination:
         saved.destination ??
         pickDestination(saved.players[saved.currentPlayerIndex].position),
+      config: saved.config ?? DEFAULT_CONFIG,
+      log: saved.log ?? [],
+      assetHistory: saved.assetHistory ?? {},
       phase: 'roll',
       dice: null,
       stepsRemaining: 0,
@@ -1192,6 +1541,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   payableOf: (playerId) => payablesOf(get().credits, playerId),
 
+  debtOf: (playerId) => get().players.find((p) => p.id === playerId)?.debt ?? 0,
+
   branchMarketValue: (cityId) => {
     const { branches, economy } = get();
     const b = branches[cityId];
@@ -1219,7 +1570,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   actionAt: (playerId) => {
-    const { players, branches, economy } = get();
+    const { players, branches, credits, economy } = get();
     const p = players.find((x) => x.id === playerId);
     if (!p) {
       return {
@@ -1236,6 +1587,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         saasFee: SAAS_FEE,
         canAcquire: false,
         acquireCost: 0,
+        borrowLimit: 0,
+        canBorrow: false,
       };
     }
     const b = branches[p.position];
@@ -1250,6 +1603,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const acquireCost = isRivalBranch
       ? acquireCostOf(p.position, b!.level, economy)
       : 0;
+    const borrowLimit = borrowLimitOf(p, branches, credits, economy);
     return {
       canBuild: !b && p.cash >= buildCost,
       canUpgrade: ownsHere && b!.level < MAX_BRANCH_LEVEL && p.cash >= upCost,
@@ -1264,6 +1618,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       saasFee: SAAS_FEE,
       canAcquire: isRivalBranch && p.cash >= acquireCost,
       acquireCost,
+      borrowLimit,
+      canBorrow: borrowLimit > 0,
     };
   },
 }));
@@ -1285,6 +1641,7 @@ function arrive(
     destination,
     economy,
     turn,
+    log,
   } = get();
   const me = players[currentPlayerIndex];
   const dest = me.position;
@@ -1294,6 +1651,7 @@ function arrive(
   let players2 = players;
   let credits2 = credits;
   let branches2 = branches;
+  let log2 = log;
 
   // 他社の拠点に止まったら取引（仕入れ・利用）が発生し、代金を支払う
   const branch = branches[dest];
@@ -1318,6 +1676,7 @@ function arrive(
     if (tx.credit > 0) {
       message += `（うち ${formatMan(tx.credit)} は買掛金）`;
     }
+    log2 = appendLog(log2, turn, message, 'trade', me.id);
   }
 
   // 🎯 目的地に一番乗り：到着ボーナスを獲得し、次の目的地を抽選
@@ -1330,6 +1689,13 @@ function arrive(
     );
     destination2 = pickDestination(dest);
     message += ` 🎯 目的地に一番乗り！到着ボーナス ${formatMan(bonus)}。次の目的地は ${CITY_BY_ID[destination2]?.name}`;
+    log2 = appendLog(
+      log2,
+      turn,
+      `🎯 ${me.name} が ${cityName} に一番乗り！到着ボーナス ${formatMan(bonus)}`,
+      'move',
+      me.id,
+    );
   }
 
   if (paysFee) {
@@ -1343,6 +1709,7 @@ function arrive(
         .map((id) => players.find((p) => p.id === id)?.name ?? id)
         .join(' → ');
       message += ` 💥 ${names} が連鎖倒産！`;
+      log2 = appendLog(log2, turn, `💥 ${names} が連鎖倒産！`, 'bankrupt');
     }
   }
 
@@ -1353,6 +1720,7 @@ function arrive(
       players: players2,
       credits: credits2,
       branches: branches2,
+      log: log2,
       pendingSteps: [],
       fastForward: false,
       phase: 'event',
@@ -1367,6 +1735,7 @@ function arrive(
     credits: credits2,
     branches: branches2,
     destination: destination2,
+    log: log2,
     pendingSteps: [],
     fastForward: false,
     phase: 'action',
@@ -1380,4 +1749,4 @@ export function formatMan(yen: number): string {
   return `¥${man.toLocaleString('ja-JP')}万`;
 }
 
-export { MAX_TURN, VICTORY_ASSETS, START_CASH };
+export { MAX_TURN, VICTORY_ASSETS, START_CASH, DEFAULT_CONFIG };

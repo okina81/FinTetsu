@@ -10,6 +10,9 @@ html,
 body,
 #root {
   height: 100%;
+  /* iOS Safari はアドレスバー分を含む 100vh がずれるため、
+     対応ブラウザでは動的ビューポート単位（dvh）で実高さに合わせる。 */
+  height: 100dvh;
   margin: 0;
 }
 
@@ -25,4 +28,16 @@ body {
 .font-data {
   font-family: 'JetBrains Mono', monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* マップキャンバス：ブラウザ標準のスクロール／ダブルタップズームと
+   ドラッグパン・ピンチズームが競合しないよう、ブラウザ側のジェスチャーを無効化する。 */
+canvas {
+  touch-action: none;
+}
+
+/* ボタン等の操作要素：タップの遅延（300ms ダブルタップ判定待ち）をなくす。 */
+button,
+[role='button'] {
+  touch-action: manipulation;
 }

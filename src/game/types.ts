@@ -85,6 +85,45 @@ export type Branch = {
   level: 1 | 2 | 3 | 4 | 5;
 };
 
+/** 難易度（CPU の思考品質）。 */
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+/**
+ * ゲームセットアップ設定。タイトル画面で選び、startGame へ渡す。
+ * reset は直近の config でリスタートする。
+ */
+export type GameConfig = {
+  /** 人間プレイヤーの表示名。 */
+  playerName: string;
+  /** CPU（ライバル社）の数。 */
+  cpuCount: 1 | 2 | 3;
+  /** CPU の難易度。 */
+  difficulty: Difficulty;
+  /** 最大ターン数（この経過で総資産一位が勝利）。 */
+  maxTurn: 20 | 30 | 40;
+};
+
+/** ゲームログ 1 件（画面の出来事ログ・履歴用）。 */
+export type LogEntry = {
+  id: number;
+  /** その出来事が起きたターン。 */
+  turn: number;
+  /** 主体プレイヤー id（システムイベントは省略）。 */
+  playerId?: string;
+  /** 表示テキスト。 */
+  text: string;
+  /** 分類（アイコン・フィルタ用）。 */
+  category:
+    | 'move'
+    | 'trade'
+    | 'build'
+    | 'event'
+    | 'economy'
+    | 'bankrupt'
+    | 'loan'
+    | 'system';
+};
+
 /** 支店レベルごとの諸元（ゲーム設計書 4-2）。 */
 export type BranchSpec = {
   level: 1 | 2 | 3 | 4 | 5;

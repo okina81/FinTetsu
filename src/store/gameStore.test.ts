@@ -7,6 +7,9 @@ import {
   economyMultiplier,
   valuationMultiplier,
   DEVELOP_BONUS,
+  CASH_SETTLE_RATIO,
+  TRADE_CREDIT_RATE,
+  REPAY_RESERVE,
 } from './gameStore';
 import { BRANCH_SPECS, branchValue } from '@/game/branchSpec';
 import { EVENT_DECK } from '@/game/eventCards';
@@ -186,7 +189,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().players[0].cash).toBe(cash1 - BRANCH_SPECS[2].cost);
   });
 
-  it('他人の支店に止まると取引が発生：半分は即金・半分は掛け（買掛金）', () => {
+  it('他人の支店に止まると取引が発生：一部は即金・残りは掛け（買掛金）', () => {
     // 経路はマップ依存なので、移動キューを直接注入して手数料ロジックを検証する。
     s().reset();
     useGameStore.setState({ branches: { tokyo: { ownerId: 'p2', level: 2 } } });
@@ -194,13 +197,13 @@ describe('gameStore — 支店経済', () => {
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
     const fee = BRANCH_SPECS[2].fee;
-    const cashHalf = Math.round(fee * 0.5);
+    const cashPaid = Math.round(fee * CASH_SETTLE_RATIO);
 
     s().commitStep(); // p1（現在の手番）が tokyo に到着 → 取引
 
-    expect(s().players[0].cash).toBe(p1Before - cashHalf);
-    expect(s().players[1].cash).toBe(p2Before + cashHalf);
-    expect(s().payableOf('p1')).toBe(fee - cashHalf); // 残りは買掛金
+    expect(s().players[0].cash).toBe(p1Before - cashPaid);
+    expect(s().players[1].cash).toBe(p2Before + cashPaid);
+    expect(s().payableOf('p1')).toBe(fee - cashPaid); // 残りは買掛金
   });
 
   it('endTurn で自分の支店収益を回収する', () => {
@@ -602,22 +605,26 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
   });
 
   it('買掛金は endTurn で利息を払い、余剰現金から自動繰上返済される', () => {
+    // バッファ（REPAY_RESERVE）を優に超える現金を持たせ、利息支払後も
+    // 買掛金を全額繰り上げ返済できることを確認する。
+    const startCash = REPAY_RESERVE + 3_000_000;
     useGameStore.setState({
       phase: 'action',
       branches: {},
       players: s().players.map((p) =>
-        p.id === 'p1' ? { ...p, cash: 2_000_000 } : p,
+        p.id === 'p1' ? { ...p, cash: startCash } : p,
       ),
       credits: [
         { id: 'x', supplierId: 'p2', buyerId: 'p1', amount: 1_000_000 },
       ],
     });
     const p2Before = s().players[1].cash;
+    const interest = Math.round(1_000_000 * TRADE_CREDIT_RATE);
     s().endTurn();
-    // 利息 8%（8万）を払い、残る現金からバッファ50万を除いた分で全額返済
+    // 利息を払い、残る現金からバッファを除いた分で全額返済される
     expect(s().payableOf('p1')).toBe(0);
-    expect(s().players[0].cash).toBe(2_000_000 - 80_000 - 1_000_000);
-    expect(s().players[1].cash).toBe(p2Before + 80_000 + 1_000_000);
+    expect(s().players[0].cash).toBe(startCash - interest - 1_000_000);
+    expect(s().players[1].cash).toBe(p2Before + interest + 1_000_000);
   });
 
   it('債務超過の会社が倒産すると、売掛金を持つ取引先へ損失が連鎖する', () => {
@@ -740,13 +747,13 @@ describe('gameStore — 経営投資（補助金 / SaaS / DX）', () => {
     injectArrivalAt('tokyo');
     const p1Before = s().players[0].cash;
     const p2Before = s().players[1].cash;
-    // マッチング上乗せ 1.25 倍・即金はその半分
+    // マッチング上乗せ 1.25 倍・即金は CASH_SETTLE_RATIO 分
     const fee = Math.round(BRANCH_SPECS[2].fee * 1.25);
-    const cashHalf = Math.round(fee * 0.5);
+    const cashPaid = Math.round(fee * CASH_SETTLE_RATIO);
     s().commitStep();
-    expect(s().players[0].cash).toBe(p1Before - cashHalf);
-    expect(s().players[1].cash).toBe(p2Before + cashHalf);
-    expect(s().payableOf('p1')).toBe(fee - cashHalf);
+    expect(s().players[0].cash).toBe(p1Before - cashPaid);
+    expect(s().players[1].cash).toBe(p2Before + cashPaid);
+    expect(s().payableOf('p1')).toBe(fee - cashPaid);
   });
 
   it('補助金：過疎地域への出店は投資額の一部が戻る', () => {
