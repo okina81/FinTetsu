@@ -3,6 +3,7 @@ import { Mascot } from '@/components/Mascot';
 import { CITY_TYPE_LABEL, CITY_TYPE_CSS } from '@/game/theme';
 import { CITY_TYPE_INFO } from '@/game/cityType';
 import type { CityType } from '@/game/types';
+import { PERSONA_NAMES, CPU_STYLE_ORDER } from '@/game/cpuPersona';
 
 /**
  * 遊び方ガイド（チュートリアル）。
@@ -32,10 +33,12 @@ const PAGES: Page[] = [
             に最初に到達すれば即勝利
           </li>
           <li>
-            ⏳ <span className="font-bold">30ターン</span>{' '}
-            終了時に総資産トップでも勝利
+            ⏳ <span className="font-bold">設定したターン数（20/30/40）</span>
+            の終了時に総資産トップでも勝利
           </li>
-          <li>🤖 あなた ＋ ライバル社長3人 で競います</li>
+          <li>
+            🤖 あなた ＋ ライバル社長（セットアップで選んだ人数）で競います
+          </li>
         </ul>
       </>
     ),
@@ -85,6 +88,33 @@ const PAGES: Page[] = [
             が発生しがち。逆に自分の拠点を置けば稼げます
           </li>
         </ul>
+      </>
+    ),
+  },
+  {
+    icon: '🤖',
+    title: 'ライバル社長たち',
+    body: (
+      <>
+        セットアップで選んだ人数のライバル社長が、それぞれの経営スタイルで挑んできます。
+        <ul className="mt-3 flex flex-col gap-1.5 text-left">
+          <li>
+            🔥 <span className="font-bold">{PERSONA_NAMES.aggressive}</span>
+            ：攻撃型。現金バッファを薄くしてでも強化・M&A・借入に踏み込む
+          </li>
+          <li>
+            🛡️ <span className="font-bold">{PERSONA_NAMES.defensive}</span>
+            ：守備型。現金を厚く残し、自己資本比率を重視。借入は好まない
+          </li>
+          <li>
+            ⚖️ <span className="font-bold">{PERSONA_NAMES.balanced}</span>
+            ：中庸。攻めと守りのバランスを取って経営する
+          </li>
+        </ul>
+        <p className="mt-3 text-[12px] text-smoke-gray">
+          登場順：{CPU_STYLE_ORDER.map((s) => PERSONA_NAMES[s]).join(' → ')}
+          。難易度が上がるほど、借入や投資判断も賢くなります。
+        </p>
       </>
     ),
   },
@@ -141,6 +171,38 @@ const PAGES: Page[] = [
             ：取引先が倒産すると売掛金が焦げ付き、あなたまで倒れることも
           </li>
           <li>🏆 ライバルが全社倒産すれば、生き残ったあなたの勝ち</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    icon: '🏦',
+    title: '銀行借入で攻める',
+    body: (
+      <>
+        資金が足りないときは、下部アクションバーの
+        <span className="font-bold text-finance-gold">「🏦 銀行」</span>
+        から借入できます。レバレッジ経営の要ですが、諸刃の剣です。
+        <ul className="mt-3 flex flex-col gap-1.5 text-left">
+          <li>
+            📊 借入限度額は
+            <span className="font-bold">自己資本比率・格付け</span>
+            （AAA〜D）で決まり、格付けが高いほど多く借りられます
+          </li>
+          <li>
+            🚫 格付け <span className="font-bold">BBB 未満</span>
+            の会社は新規借入ができません
+          </li>
+          <li>
+            💴 金利は毎ターン、格付け BBB 以上で
+            <span className="font-bold">4%</span>、BB 以下は
+            <span className="font-bold text-market-red">9%</span>
+            の高金利がかかります
+          </li>
+          <li>
+            ⚠️ 借入と買掛金が積み上がるほど倒産リスクが上がります。
+            攻めの投資資金として使いつつ、返済も忘れずに
+          </li>
         </ul>
       </>
     ),

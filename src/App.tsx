@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { PhaserContainer } from '@/components/PhaserContainer';
 import {
   useGameStore,
-  MAX_TURN,
   formatMan,
   economyLabel,
   DEVELOP_BONUS,
@@ -11,18 +10,29 @@ import { arrivalBonus } from '@/game/destination';
 import { sendMapCommand } from '@/game/mapControl';
 import { useCpuController } from '@/hooks/useCpuController';
 import { useAudio } from '@/hooks/useAudio';
+import { useRecords } from '@/hooks/useRecords';
 import { useSettingsStore, GAME_SPEEDS } from '@/store/settingsStore';
+import { useRecordsStore } from '@/store/recordsStore';
+import { ACHIEVEMENTS } from '@/game/achievements';
 import { CITY_BY_ID } from '@/game/mapData';
 import { BRANCH_SPECS } from '@/game/branchSpec';
 import { CITY_TYPE_LABEL, CITY_TYPE_CSS } from '@/game/theme';
 import { CITY_TYPE_INFO } from '@/game/cityType';
-import type { CityType } from '@/game/types';
 import { Mascot } from '@/components/Mascot';
 import { DiceButton } from '@/components/DiceButton';
 import { HowToPlay } from '@/components/HowToPlay';
-import { useCountUp } from '@/hooks/useCountUp';
 import { storage } from '@/lib/persist';
-import type { Player } from '@/game/types';
+import type { GameConfig } from '@/game/types';
+import { GameSetup } from '@/components/GameSetup';
+import { BankModal } from '@/components/BankModal';
+import { ResultChart } from '@/components/ResultChart';
+import { Confetti } from '@/components/Confetti';
+import { TurnBanner } from '@/components/TurnBanner';
+import { RecordsModal } from '@/components/RecordsModal';
+import { AchievementToast } from '@/components/AchievementToast';
+import { SidePanelContent } from '@/components/SidePanelContent';
+import { SidePanelDrawer } from '@/components/SidePanelDrawer';
+import { MyStatusChip } from '@/components/MyStatusChip';
 
 /** 遊び方ガイドを既読にしたか（初回自動表示の管理キー）。 */
 const SEEN_GUIDE_KEY = 'fintetsu:seen-guide';
@@ -36,23 +46,30 @@ const SEEN_GUIDE_KEY = 'fintetsu:seen-guide';
 export default function App() {
   useCpuController();
   useAudio();
+  useRecords();
 
   const turn = useGameStore((s) => s.turn);
+  const maxTurn = useGameStore((s) => s.config.maxTurn);
   const phase = useGameStore((s) => s.phase);
-  const players = useGameStore((s) => s.players);
-  const branches = useGameStore((s) => s.branches);
-  const develop = useGameStore((s) => s.develop);
-  const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
-  const totalAssets = useGameStore((s) => s.totalAssets);
   const started = useGameStore((s) => s.started);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  // モバイル・タブレット（lg 未満）でサイドパネルをドロワーとして開くフラグ
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // ResultOverlay の「設定を変えて再戦」で true にし、タイトルではなく
+  // 直接セットアップ画面から開始できるようにする。
+  const [reopenAtSetup, setReopenAtSetup] = useState(false);
 
   // 初回起動時は遊び方ガイドを自動表示する
   useEffect(() => {
     if (storage.get(SEEN_GUIDE_KEY) == null) setGuideOpen(true);
   }, []);
+
+  // ゲームが始まったら「セットアップから再オープン」フラグを解除しておく
+  useEffect(() => {
+    if (started) setReopenAtSetup(false);
+  }, [started]);
 
   const closeGuide = () => {
     storage.set(SEEN_GUIDE_KEY, '1');
@@ -62,24 +79,32 @@ export default function App() {
   return (
     <div className="flex h-full w-full flex-col bg-midnight-navy text-off-white">
       {/* トップバー */}
-      <header className="flex items-center justify-between bg-blueberry-700 px-5 py-2.5 shadow-pop">
-        <h1 className="flex items-center gap-2 font-display text-xl text-finance-gold">
+      <header className="flex items-center justify-between gap-1.5 bg-blueberry-700 px-2.5 py-2.5 shadow-pop sm:gap-2 sm:px-5">
+        <h1 className="flex shrink-0 items-center gap-2 font-display text-base text-finance-gold sm:text-xl">
           <span className="drop-shadow-[0_2px_0_rgba(0,0,0,0.3)]">
             FinTetsu
           </span>
-          <span className="text-sm text-candy-pink">フィン鉄</span>
-        </h1>
-        <div className="flex items-center gap-4 text-sm">
-          <span className="rounded-full bg-blueberry-600 px-3 py-1 font-data text-smoke-gray">
-            ターン <span className="text-off-white">{turn}</span>/{MAX_TURN}
+          <span className="hidden text-sm text-candy-pink sm:inline">
+            フィン鉄
           </span>
-          <DestinationChip />
+        </h1>
+        <div className="flex min-w-0 items-center gap-1.5 text-sm sm:gap-4">
+          <span className="hidden shrink-0 rounded-full bg-blueberry-600 px-2.5 py-1 font-data text-smoke-gray xs:inline sm:px-3">
+            ターン <span className="text-off-white">{turn}</span>/{maxTurn}
+          </span>
+          <span className="shrink-0 rounded-full bg-blueberry-600 px-2 py-1 font-data text-off-white xs:hidden">
+            {turn}/{maxTurn}
+          </span>
+          {/* 目的地チップは狭い画面では省略（マップ右下の🎯ボタンで代替） */}
+          <span className="hidden sm:inline-flex">
+            <DestinationChip />
+          </span>
           <EconomyGauge />
           <button
             type="button"
             aria-label="遊び方"
             onClick={() => setGuideOpen(true)}
-            className="rounded-full bg-blueberry-600 px-3 py-1.5 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+            className="touch-manipulation flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blueberry-600 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
           >
             ？
           </button>
@@ -87,9 +112,17 @@ export default function App() {
             type="button"
             aria-label="設定"
             onClick={() => setSettingsOpen(true)}
-            className="rounded-full bg-blueberry-600 px-3 py-1.5 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+            className="touch-manipulation flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blueberry-600 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5"
           >
             ⚙
+          </button>
+          <button
+            type="button"
+            aria-label="プレイヤー・ログ・拠点一覧を開く"
+            onClick={() => setDrawerOpen(true)}
+            className="touch-manipulation flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blueberry-600 text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5 lg:hidden"
+          >
+            👥
           </button>
         </div>
       </header>
@@ -98,45 +131,39 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1">
           <PhaserContainer />
-          {/* 操作ヒント */}
-          <div className="pointer-events-none absolute right-3 top-3 rounded-pop bg-blueberry-700/80 px-3 py-1.5 text-[11px] text-smoke-gray">
+          {/* 自分のステータス（lg 未満・ドロワーを開かなくても見える） */}
+          <MyStatusChip />
+          {/* 操作ヒント（lg 以上のみ。狭い画面では場所を取るので隠す） */}
+          <div className="pointer-events-none absolute right-3 top-3 hidden rounded-pop bg-blueberry-700/80 px-3 py-1.5 text-[11px] text-smoke-gray lg:block">
             🖱️ ドラッグ:移動 ／ ホイール:ズーム ／ 駅クリック:情報
           </div>
           <MapControls />
           <MessageBanner />
           <CityPopup />
+          <TurnBanner />
         </main>
 
         <aside className="hidden w-72 shrink-0 flex-col gap-4 overflow-y-auto bg-blueberry-700/60 p-4 lg:flex">
-          <section>
-            <h2 className="mb-2 font-display text-sm text-candy-teal">
-              👥 プレイヤー
-            </h2>
-            <div className="flex flex-col gap-2">
-              {players.map((p, i) => (
-                <PlayerCard
-                  key={p.id}
-                  player={p}
-                  assets={totalAssets(p.id)}
-                  active={i === currentPlayerIndex}
-                />
-              ))}
-            </div>
-          </section>
-
-          <BranchList ownerId="p1" branches={branches} develop={develop} />
-
-          <Legend />
+          <SidePanelContent />
         </aside>
       </div>
 
       <ActionBar />
 
       {phase === 'event' && <EventModal />}
-      {phase === 'gameover' && <ResultOverlay />}
-      {!started && <TitleOverlay onShowGuide={() => setGuideOpen(true)} />}
+      {phase === 'gameover' && (
+        <ResultOverlay onReplaySetup={() => setReopenAtSetup(true)} />
+      )}
+      {!started && (
+        <TitleOverlay
+          onShowGuide={() => setGuideOpen(true)}
+          initialStep={reopenAtSetup ? 'setup' : 'title'}
+        />
+      )}
+      {drawerOpen && <SidePanelDrawer onClose={() => setDrawerOpen(false)} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {guideOpen && <HowToPlay onClose={closeGuide} />}
+      <AchievementToast />
     </div>
   );
 }
@@ -159,7 +186,7 @@ function EventModal() {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-navy/80 backdrop-blur-sm">
       <div
-        className="w-[420px] animate-card-flip rounded-pop border-4 bg-blueberry-700 p-6 text-center shadow-pop-lg"
+        className="w-[420px] max-w-[92vw] animate-card-flip rounded-pop border-4 bg-blueberry-700 p-6 text-center shadow-pop-lg"
         style={{ borderColor: theme.color }}
       >
         <p className="mb-4 font-display text-xl" style={{ color: theme.color }}>
@@ -190,231 +217,6 @@ function EventModal() {
   );
 }
 
-/** 信用格付けの表示色（健全＝緑〜危険＝赤）。 */
-function ratingColor(rating: string): string {
-  if (rating.startsWith('AAA') || rating.startsWith('AA')) return '#5fd97a';
-  if (rating.startsWith('A') || rating.startsWith('BBB')) return '#3dc6ff';
-  if (rating.startsWith('BB') || rating === 'B') return '#ffd44d';
-  return '#ff5d7a'; // CCC / D
-}
-
-/** プレイヤー資産カード。現在手番は枠を光らせ、自己資本比率・格付・借入を示す。 */
-function PlayerCard({
-  player,
-  assets,
-  active,
-}: {
-  player: Player;
-  assets: number;
-  active: boolean;
-}) {
-  const capital = useGameStore((s) => s.capital);
-  const payableOf = useGameStore((s) => s.payableOf);
-  const city = CITY_BY_ID[player.position];
-  const assetsAnim = useCountUp(assets);
-  const cashAnim = useCountUp(player.cash);
-
-  const { ratio, rating } = capital(player.id);
-  const payable = payableOf(player.id);
-  const rColor = ratingColor(rating);
-  const danger = !player.bankrupt && ratio < 0.08; // 危険ライン割れ
-
-  return (
-    <div
-      className="rounded-pop border-2 bg-blueberry-600 p-2.5 transition"
-      style={{
-        borderColor: player.bankrupt
-          ? 'rgba(255,93,122,0.5)'
-          : active
-            ? player.color
-            : 'rgba(255,255,255,0.08)',
-        boxShadow: active
-          ? `0 4px 0 rgba(0,0,0,0.25), 0 0 16px ${player.color}88`
-          : '0 4px 0 rgba(0,0,0,0.25)',
-        transform: active ? 'translateY(-1px)' : 'none',
-        opacity: player.bankrupt ? 0.5 : 1,
-      }}
-    >
-      <div className="flex items-center justify-between text-sm">
-        <span className="flex items-center gap-1.5 font-bold">
-          <span
-            className="inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px]"
-            style={{ backgroundColor: player.color, color: '#1b1d3a' }}
-          >
-            {player.isCpu ? '🤖' : '🏦'}
-          </span>
-          {player.name}
-        </span>
-        {player.bankrupt ? (
-          <span className="rounded-full bg-market-red/80 px-2 py-0.5 font-data text-[10px] font-bold text-white">
-            💥 倒産
-          </span>
-        ) : (
-          <span
-            className="rounded-full px-2 py-0.5 font-data text-[10px] font-bold"
-            style={{ backgroundColor: `${rColor}22`, color: rColor }}
-            title={`自己資本比率 ${Math.round(ratio * 100)}%`}
-          >
-            {rating}
-          </span>
-        )}
-      </div>
-      <div className="font-data text-lg font-bold text-finance-gold">
-        {formatMan(assetsAnim)}
-      </div>
-      <div className="flex items-center justify-between font-data text-[11px] text-smoke-gray">
-        <span>現金 {formatMan(cashAnim)}</span>
-        <span>{city?.name ?? '—'}</span>
-      </div>
-      {payable > 0 && (
-        <div
-          className="mt-1 flex items-center justify-between font-data text-[11px]"
-          style={{ color: danger ? '#ff5d7a' : '#9aa0c8' }}
-        >
-          <span>買掛金 {formatMan(payable)}</span>
-          <span>自己資本 {Math.round(ratio * 100)}%</span>
-        </div>
-      )}
-      {(player.dx > 0 || player.saas) && (
-        <div className="mt-1 flex items-center gap-1.5 text-[10px]">
-          {player.dx > 0 && (
-            <span className="rounded-full bg-telegraph-blue/20 px-1.5 py-0.5 font-data text-telegraph-blue">
-              💻 DX{player.dx}
-            </span>
-          )}
-          {player.saas && (
-            <span className="rounded-full bg-leaf-green/20 px-1.5 py-0.5 font-data text-player-3">
-              🔗 SaaS
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 指定プレイヤーの拠点一覧。自分の行動フェーズ中は時価で売却できる。 */
-function BranchList({
-  ownerId,
-  branches,
-  develop,
-}: {
-  ownerId: string;
-  branches: Record<string, { ownerId: string; level: 1 | 2 | 3 | 4 | 5 }>;
-  develop: Record<string, number>;
-}) {
-  const phase = useGameStore((s) => s.phase);
-  const players = useGameStore((s) => s.players);
-  const currentPlayerIndex = useGameStore((s) => s.currentPlayerIndex);
-  const sellBranch = useGameStore((s) => s.sellBranch);
-  const branchMarketValue = useGameStore((s) => s.branchMarketValue);
-
-  const me = players[currentPlayerIndex];
-  const canSell = phase === 'action' && !me?.isCpu && me?.id === ownerId;
-  const owned = Object.entries(branches).filter(
-    ([, b]) => b.ownerId === ownerId,
-  );
-  return (
-    <section>
-      <h2 className="mb-2 font-display text-sm text-candy-teal">🏪 拠点一覧</h2>
-      {owned.length === 0 ? (
-        <p className="rounded-pop bg-blueberry-600/60 px-3 py-2 text-xs text-smoke-gray">
-          まだ拠点がありません
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {owned.map(([cid, b]) => {
-            const spec = BRANCH_SPECS[b.level];
-            return (
-              <li
-                key={cid}
-                className="flex items-center justify-between gap-1.5 rounded-pop bg-blueberry-600 px-3 py-1.5 text-xs shadow-pop"
-              >
-                <span className="min-w-0">
-                  {CITY_BY_ID[cid]?.name}{' '}
-                  <span className="text-smoke-gray">
-                    Lv{b.level} {spec.name}
-                  </span>
-                  {develop[cid] > 0 && (
-                    <span className="ml-1 text-player-3">
-                      {'🌱'.repeat(Math.min(develop[cid], 3))}
-                    </span>
-                  )}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="font-data text-finance-gold">
-                    {formatMan(spec.revenue)}/T
-                  </span>
-                  {canSell && (
-                    <button
-                      type="button"
-                      onClick={() => sellBranch(cid)}
-                      title={`時価 ${formatMan(branchMarketValue(cid))} で売却（景気で変動）`}
-                      className="rounded-pop bg-market-red/80 px-1.5 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110 active:translate-y-0.5"
-                    >
-                      売却
-                    </button>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** 凡例：マスの色と効果（収益倍率・出店費）の対応表。 */
-const LEGEND_ORDER: CityType[] = ['urban', 'agriculture', 'rural'];
-
-function Legend() {
-  return (
-    <section>
-      <h2 className="mb-2 font-display text-sm text-candy-teal">
-        🎨 マスの色と効果
-      </h2>
-      <ul className="flex flex-col gap-1.5">
-        {LEGEND_ORDER.map((type) => {
-          const info = CITY_TYPE_INFO[type];
-          const pct = Math.round((info.revenueMult - 1) * 100);
-          const tag = pct === 0 ? '±0%' : `${pct > 0 ? '+' : ''}${pct}%`;
-          const tagColor =
-            pct > 0 ? '#5fd97a' : pct < 0 ? '#ff5d7a' : '#9aa0c8';
-          return (
-            <li
-              key={type}
-              className="rounded-pop bg-blueberry-600 px-2.5 py-1.5 text-xs shadow-pop"
-            >
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 font-bold">
-                  <span
-                    className="inline-block h-3 w-3 rounded-full"
-                    style={{
-                      backgroundColor: CITY_TYPE_CSS[type],
-                      boxShadow: `0 0 6px ${CITY_TYPE_CSS[type]}99`,
-                    }}
-                  />
-                  {CITY_TYPE_LABEL[type]}
-                </span>
-                <span className="flex items-center gap-1.5 font-data">
-                  <span style={{ color: tagColor }}>収益 {tag}</span>
-                  {info.buildMult < 1 && (
-                    <span className="text-candy-teal">出店費安</span>
-                  )}
-                </span>
-              </div>
-              <p className="mt-0.5 text-[11px] text-smoke-gray">
-                {info.effect}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
 /** 下部アクションバー。人間の手番のみ操作可能。 */
 function ActionBar() {
   const phase = useGameStore((s) => s.phase);
@@ -434,16 +236,19 @@ function ActionBar() {
   const me = players[currentPlayerIndex];
   const isHuman = !me?.isCpu && phase !== 'gameover';
   const a = actionAt(me?.id ?? '');
+  const [bankOpen, setBankOpen] = useState(false);
 
   const primary =
-    'rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
+    'min-h-10 rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
   const disabled =
-    'cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-50';
+    'min-h-10 cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-50';
   const ghost =
-    'rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
+    'min-h-10 rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
+  const bankBtn =
+    'min-h-10 rounded-pop bg-telegraph-blue px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
 
   return (
-    <footer className="flex items-center gap-3 bg-blueberry-700 px-5 py-3 shadow-[0_-4px_0_rgba(0,0,0,0.2)]">
+    <footer className="flex flex-wrap items-center gap-2 bg-blueberry-700 px-3 py-3 shadow-[0_-4px_0_rgba(0,0,0,0.2)] sm:gap-3 sm:px-5">
       <DiceButton
         enabled={isHuman && phase === 'roll'}
         dice={dice}
@@ -457,12 +262,14 @@ function ActionBar() {
 
       {isHuman && phase === 'action' && a.canBuild && (
         <button type="button" onClick={buildBranch} className={ghost}>
-          🏗️ 出店する {formatMan(a.buildCost)}
+          🏗️ <span className="hidden sm:inline">出店する</span>{' '}
+          {formatMan(a.buildCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canUpgrade && (
         <button type="button" onClick={upgradeBranch} className={ghost}>
-          ⬆️ 拠点を強化 {formatMan(a.upgradeCost)}
+          ⬆️ <span className="hidden sm:inline">拠点を強化</span>{' '}
+          {formatMan(a.upgradeCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canAcquire && (
@@ -477,12 +284,14 @@ function ActionBar() {
       )}
       {isHuman && phase === 'action' && a.canDevelop && (
         <button type="button" onClick={developCity} className={ghost}>
-          🌱 地域育成 {formatMan(a.developCost)}
+          🌱 <span className="hidden sm:inline">地域育成</span>{' '}
+          {formatMan(a.developCost)}
         </button>
       )}
       {isHuman && phase === 'action' && a.canInvestDX && (
         <button type="button" onClick={investDX} className={ghost}>
-          💻 DX化 Lv{a.dxLevel + 1} {formatMan(a.dxCost)}
+          💻 <span className="hidden sm:inline">DX化</span> Lv{a.dxLevel + 1}{' '}
+          {formatMan(a.dxCost)}
         </button>
       )}
       {isHuman && phase === 'action' && (
@@ -492,7 +301,27 @@ function ActionBar() {
           className={a.saas ? primary : ghost}
           title="ビジネスマッチングSaaS：取引額+25% / 買掛金利息を軽減 / 補助金UP"
         >
-          {a.saas ? '🔗 SaaS加入中' : `🔗 SaaS加入 ${formatMan(a.saasFee)}/T`}
+          {a.saas ? (
+            <>
+              🔗 <span className="hidden sm:inline">SaaS加入中</span>
+              <span className="sm:hidden">SaaS中</span>
+            </>
+          ) : (
+            <>
+              🔗 <span className="hidden sm:inline">SaaS加入</span>{' '}
+              {formatMan(a.saasFee)}/T
+            </>
+          )}
+        </button>
+      )}
+      {isHuman && phase === 'action' && (
+        <button
+          type="button"
+          onClick={() => setBankOpen(true)}
+          className={bankBtn}
+          title="銀行から借入・返済する"
+        >
+          🏦 銀行
         </button>
       )}
 
@@ -504,8 +333,11 @@ function ActionBar() {
         onClick={endTurn}
         className={isHuman && phase === 'action' ? primary : disabled}
       >
-        ターン終了 ▶
+        <span className="hidden sm:inline">ターン終了</span>
+        <span className="sm:hidden">終了</span> ▶
       </button>
+
+      {bankOpen && <BankModal onClose={() => setBankOpen(false)} />}
     </footer>
   );
 }
@@ -559,9 +391,9 @@ function MoveControls() {
   const canBack = !busy && movePath.length >= 2;
 
   const teal =
-    'select-none rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
+    'touch-manipulation min-h-10 select-none rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5';
   const gray =
-    'cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-50';
+    'touch-manipulation min-h-10 cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-50';
 
   return (
     <>
@@ -595,12 +427,13 @@ function MoveControls() {
         aria-pressed={highlightOn}
         className={
           highlightOn
-            ? 'rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5'
-            : 'rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5'
+            ? 'min-h-10 touch-manipulation rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5'
+            : 'min-h-10 touch-manipulation rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5'
         }
         title="到達できるマスを表示（表示中はマス選択でそこまで自動移動）"
       >
-        ✨ ハイライト {highlightOn ? 'ON' : 'OFF'}
+        <span className="hidden sm:inline">✨ ハイライト</span>
+        <span className="sm:hidden">✨</span> {highlightOn ? 'ON' : 'OFF'}
       </button>
     </>
   );
@@ -632,7 +465,7 @@ function MessageBanner() {
 function MapControls() {
   const destination = useGameStore((s) => s.destination);
   const btn =
-    'flex h-9 w-9 items-center justify-center rounded-pop bg-blueberry-700/90 text-base font-bold text-off-white shadow-pop transition hover:bg-blueberry-600 hover:brightness-110 active:translate-y-0.5';
+    'touch-manipulation flex h-10 w-10 items-center justify-center rounded-pop bg-blueberry-700/90 text-base font-bold text-off-white shadow-pop transition hover:bg-blueberry-600 hover:brightness-110 active:translate-y-0.5 lg:h-9 lg:w-9';
   return (
     <div className="absolute bottom-3 right-3 flex flex-col gap-1.5">
       <button
@@ -691,11 +524,11 @@ function DestinationChip() {
       type="button"
       onClick={() => inspectCity(destination)}
       title="目的地に一番乗りすると到着ボーナス！"
-      className="flex items-center gap-1.5 rounded-full border border-finance-gold/60 bg-blueberry-600 px-3 py-1 shadow-pop transition hover:brightness-110"
+      className="flex min-w-0 items-center gap-1.5 rounded-full border border-finance-gold/60 bg-blueberry-600 px-2.5 py-1 shadow-pop transition hover:brightness-110 sm:px-3"
     >
-      <span>🎯</span>
-      <span className="font-bold text-finance-gold">{city?.name}</span>
-      <span className="font-data text-[11px] text-smoke-gray">
+      <span className="shrink-0">🎯</span>
+      <span className="truncate font-bold text-finance-gold">{city?.name}</span>
+      <span className="hidden shrink-0 font-data text-[11px] text-smoke-gray sm:inline">
         +{formatMan(arrivalBonus(turn))}
       </span>
     </button>
@@ -713,23 +546,48 @@ function EconomyGauge() {
         ? 'text-player-3'
         : 'text-telegraph-blue';
   return (
-    <span className="flex items-center gap-2 text-smoke-gray">
-      景気
+    <span className="flex shrink-0 items-center gap-2 text-smoke-gray">
+      <span className="hidden sm:inline">景気</span>
       <span className={`font-data tracking-widest ${color}`}>
         {'█'.repeat(economy)}
         {'░'.repeat(5 - economy)}
       </span>
-      <span className="text-off-white">{label}</span>
+      <span className="hidden text-off-white sm:inline">{label}</span>
     </span>
   );
 }
 
-/** タイトル画面。ゲーム開始までマップ上に重ねる。 */
-function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
+/**
+ * タイトル画面。ゲーム開始までマップ上に重ねる。
+ * 「新しいゲーム」押下でセットアップ（GameSetup）へ、「もどる」でタイトルへ
+ * 同一オーバーレイ内でステップ遷移する（実装タスク 1）。
+ * initialStep を 'setup' にすると、開いた瞬間からセットアップ画面を出す
+ * （ResultOverlay の「設定を変えて再戦」から使う）。
+ */
+function TitleOverlay({
+  onShowGuide,
+  initialStep = 'title',
+}: {
+  onShowGuide: () => void;
+  initialStep?: 'title' | 'setup';
+}) {
   const startGame = useGameStore((s) => s.startGame);
   const loadGame = useGameStore((s) => s.loadGame);
   const hasSavedGame = useGameStore((s) => s.hasSavedGame);
   const canResume = hasSavedGame();
+  const [step, setStep] = useState<'title' | 'setup'>(initialStep);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+
+  if (step === 'setup') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-b from-blueberry-700/95 to-midnight-navy/95 p-4 backdrop-blur-sm">
+        <GameSetup
+          onStart={(config: Partial<GameConfig>) => startGame(config)}
+          onBack={() => setStep('title')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-blueberry-700/95 to-midnight-navy/95 backdrop-blur-sm">
@@ -740,11 +598,13 @@ function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
       <p className="mb-1 mt-4 font-data text-xs tracking-[0.3em] text-candy-teal">
         BANK ﹡ RAIL ﹡ JAPAN
       </p>
-      <h1 className="animate-title-glow font-display text-6xl text-finance-gold drop-shadow-[0_4px_0_rgba(0,0,0,0.3)]">
+      <h1 className="animate-title-glow px-4 text-center font-display text-4xl text-finance-gold drop-shadow-[0_4px_0_rgba(0,0,0,0.3)] sm:text-6xl">
         FinTetsu
       </h1>
-      <p className="mt-2 font-display text-2xl text-candy-pink">フィン鉄</p>
-      <p className="mt-5 max-w-md text-center text-sm leading-relaxed text-off-white/90">
+      <p className="mt-2 font-display text-xl text-candy-pink sm:text-2xl">
+        フィン鉄
+      </p>
+      <p className="mt-5 max-w-md px-4 text-center text-sm leading-relaxed text-off-white/90">
         中小企業の社長として目的地を目指して日本中を駆け、
         <br />
         出店と取引で会社を育て、資産日本一を目指せ！
@@ -752,7 +612,7 @@ function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
       <div className="mt-8 flex flex-col items-center gap-3">
         <button
           type="button"
-          onClick={startGame}
+          onClick={() => setStep('setup')}
           className="rounded-pop bg-finance-gold px-10 py-3.5 text-lg font-bold text-midnight-navy shadow-pop-lg transition hover:brightness-110 active:translate-y-1"
         >
           {canResume ? '🎮 新しいゲーム' : '🎮 ゲームスタート'}
@@ -773,10 +633,18 @@ function TitleOverlay({ onShowGuide }: { onShowGuide: () => void }) {
         >
           📖 遊び方
         </button>
+        <button
+          type="button"
+          onClick={() => setRecordsOpen(true)}
+          className="rounded-pop bg-blueberry-600 px-8 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+        >
+          📊 戦績
+        </button>
       </div>
       <p className="mt-6 rounded-full bg-blueberry-600/70 px-4 py-1 font-data text-[11px] text-smoke-gray">
-        あなた + ライバル社長 3人 ／ {MAX_TURN}ターン or 総資産1億円で決着
+        あなた + ライバル社長 1〜3人 ／ 20〜40ターン or 総資産1億円で決着
       </p>
+      {recordsOpen && <RecordsModal onClose={() => setRecordsOpen(false)} />}
     </div>
   );
 }
@@ -810,7 +678,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-midnight-navy/80 backdrop-blur-sm">
-      <div className="w-[420px] animate-pop-in rounded-pop border-4 border-candy-grape bg-blueberry-700 p-6 shadow-pop-lg">
+      <div className="w-[420px] max-w-[92vw] animate-pop-in rounded-pop border-4 border-candy-grape bg-blueberry-700 p-6 shadow-pop-lg">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-xl text-finance-gold">⚙ 設定</h2>
           <button
@@ -937,7 +805,7 @@ function CityPopup() {
   const buildCost = Math.round(BRANCH_SPECS[1].cost * info.buildMult);
 
   return (
-    <div className="pointer-events-auto absolute left-1/2 top-3 w-72 -translate-x-1/2 animate-pop-in rounded-pop border-2 border-finance-gold/70 bg-blueberry-700 p-4 shadow-pop-lg">
+    <div className="pointer-events-auto absolute left-1/2 top-14 w-72 max-w-[88vw] -translate-x-1/2 animate-pop-in rounded-pop border-2 border-finance-gold/70 bg-blueberry-700 p-4 shadow-pop-lg sm:top-3">
       <div className="mb-2 flex items-start justify-between">
         <div>
           <h3 className="font-display text-lg text-off-white">{city.name}</h3>
@@ -1026,26 +894,49 @@ function CityPopup() {
   );
 }
 
-/** ゲーム終了時の結果オーバーレイ（資産ランキング）。 */
-function ResultOverlay() {
+/**
+ * ゲーム終了時の結果オーバーレイ（資産ランキング・実装タスク 4）。
+ * 資産推移グラフ・拠点数/借入/格付けの統計・勝敗に応じた演出を追加する。
+ * onReplaySetup は「設定を変えて再戦」用（タイトルのセットアップから開始）。
+ */
+function ResultOverlay({ onReplaySetup }: { onReplaySetup: () => void }) {
   const players = useGameStore((s) => s.players);
   const winnerId = useGameStore((s) => s.winnerId);
   const totalAssets = useGameStore((s) => s.totalAssets);
+  const branches = useGameStore((s) => s.branches);
+  const debtOf = useGameStore((s) => s.debtOf);
+  const capital = useGameStore((s) => s.capital);
+  const assetHistory = useGameStore((s) => s.assetHistory);
   const reset = useGameStore((s) => s.reset);
+  const lastGameUnlocks = useRecordsStore((s) => s.lastGameUnlocks);
+  const unlockedAchievements = ACHIEVEMENTS.filter((a) =>
+    lastGameUnlocks.includes(a.id),
+  );
 
   const ranking = [...players].sort(
     (x, y) => totalAssets(y.id) - totalAssets(x.id),
   );
 
   const winner = players.find((p) => p.id === winnerId);
+  const human = players.find((p) => !p.isCpu);
+  const humanWon = !!human && human.id === winnerId;
+  const humanLost = !!human && human.id !== winnerId;
+
+  const branchCountOf = (playerId: string): number =>
+    Object.values(branches).filter((b) => b.ownerId === playerId).length;
+
+  const mascotExpression = humanWon ? 'happy' : humanLost ? 'sad' : 'normal';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight-navy/85 backdrop-blur-sm">
-      <div className="w-[440px] animate-pop-in rounded-pop border-4 border-finance-gold bg-blueberry-700 p-6 shadow-pop-lg">
+      {humanWon && <Confetti />}
+      <div className="w-[460px] max-w-[92vw] animate-pop-in rounded-pop border-4 border-finance-gold bg-blueberry-700 p-6 shadow-pop-lg">
         <div className="mb-2 flex flex-col items-center">
           <Mascot
             size={88}
             color={winner?.color ?? '#ffd44d'}
             className="animate-bob"
+            expression={mascotExpression}
           />
           <h2 className="mt-2 font-display text-2xl text-finance-gold">
             🏆 ゲーム終了！
@@ -1053,39 +944,96 @@ function ResultOverlay() {
           <p className="text-sm text-off-white">
             勝者は <span className="font-bold">{winner?.name}</span>
           </p>
+          {humanLost && (
+            <p className="mt-1 text-xs text-smoke-gray">
+              またチャレンジしよう…！
+            </p>
+          )}
         </div>
-        <ol className="mt-3 flex flex-col gap-2">
-          {ranking.map((p, i) => (
-            <li
-              key={p.id}
-              className="flex items-center justify-between rounded-pop px-3 py-2"
-              style={{
-                backgroundColor:
-                  p.id === winnerId ? `${p.color}26` : 'rgba(255,255,255,0.05)',
-                border: `2px solid ${p.id === winnerId ? p.color : 'transparent'}`,
-              }}
-            >
-              <span className="flex items-center gap-2 font-bold">
-                <span className="font-data text-smoke-gray">{i + 1}位</span>
+
+        {/* 今回解除した実績（あれば） */}
+        {unlockedAchievements.length > 0 && (
+          <div className="mb-3 rounded-pop border-2 border-finance-gold/60 bg-blueberry-600/60 px-3 py-2">
+            <p className="mb-1.5 text-center text-xs font-bold text-finance-gold">
+              🏆 実績解除！
+            </p>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {unlockedAchievements.map((a) => (
                 <span
-                  className="inline-block h-3 w-3 rounded-full"
-                  style={{ backgroundColor: p.color }}
-                />
-                {p.name}
-              </span>
-              <span className="font-data font-bold text-finance-gold">
-                {formatMan(totalAssets(p.id))}
-              </span>
-            </li>
-          ))}
+                  key={a.id}
+                  title={a.description}
+                  className="flex items-center gap-1 rounded-full bg-finance-gold/15 px-2.5 py-1 text-xs font-bold text-finance-gold"
+                >
+                  <span>{a.icon}</span>
+                  {a.title}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 資産推移グラフ */}
+        <ResultChart players={players} assetHistory={assetHistory} />
+
+        <ol className="mt-3 flex flex-col gap-2">
+          {ranking.map((p, i) => {
+            const { rating } = capital(p.id);
+            const debt = debtOf(p.id);
+            return (
+              <li
+                key={p.id}
+                className="rounded-pop px-3 py-2"
+                style={{
+                  backgroundColor:
+                    p.id === winnerId
+                      ? `${p.color}26`
+                      : 'rgba(255,255,255,0.05)',
+                  border: `2px solid ${p.id === winnerId ? p.color : 'transparent'}`,
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 font-bold">
+                    <span className="font-data text-smoke-gray">{i + 1}位</span>
+                    <span
+                      className="inline-block h-3 w-3 rounded-full"
+                      style={{ backgroundColor: p.color }}
+                    />
+                    {p.name}
+                  </span>
+                  <span className="font-data font-bold text-finance-gold">
+                    {formatMan(totalAssets(p.id))}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between font-data text-[11px] text-smoke-gray">
+                  <span>🏪 拠点 {branchCountOf(p.id)}</span>
+                  <span>🏦 借入 {formatMan(debt)}</span>
+                  <span>格付 {rating}</span>
+                </div>
+              </li>
+            );
+          })}
         </ol>
-        <button
-          type="button"
-          onClick={reset}
-          className="mt-5 w-full rounded-pop bg-finance-gold px-4 py-3 text-base font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5"
-        >
-          🎮 もう一度プレイ
-        </button>
+        <div className="mt-5 flex gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              // タイトル（セットアップ）へ戻す。started を落とすことで
+              // TitleOverlay をセットアップ画面から開いた状態でマウントする。
+              useGameStore.setState({ started: false });
+              onReplaySetup();
+            }}
+            className="flex-1 rounded-pop bg-blueberry-600 px-4 py-3 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+          >
+            ⚙ 設定を変えて再戦
+          </button>
+          <button
+            type="button"
+            onClick={reset}
+            className="flex-1 rounded-pop bg-finance-gold px-4 py-3 text-base font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5"
+          >
+            🎮 もう一度プレイ
+          </button>
+        </div>
       </div>
     </div>
   );

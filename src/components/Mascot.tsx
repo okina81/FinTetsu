@@ -6,15 +6,29 @@
 
 const INK = '#1b1d3a'; // 輪郭の濃紺
 
+/** マスコットの表情。結果画面の勝敗トーン演出に使う（実装タスク 4）。 */
+export type MascotExpression = 'normal' | 'happy' | 'sad';
+
+/** 表情ごとの口・目の形状（パスと目の位置補正）。 */
+const MOUTH_PATH: Record<MascotExpression, string> = {
+  normal: 'M52 78 Q60 86 68 78',
+  happy: 'M48 76 Q60 94 72 76',
+  sad: 'M50 84 Q60 74 70 84',
+};
+
 export function Mascot({
   size = 120,
   color = '#ffd44d',
   className = '',
+  expression = 'normal',
 }: {
   size?: number;
   color?: string;
   className?: string;
+  /** 表情（既定 normal）。happy＝喜び／sad＝しょんぼり。 */
+  expression?: MascotExpression;
 }) {
+  const eyeDy = expression === 'sad' ? 2 : 0; // しょんぼりは目を少し下げ気味に
   return (
     <svg
       width={size}
@@ -59,7 +73,7 @@ export function Mascot({
       {/* 目 */}
       <circle
         cx="46"
-        cy="64"
+        cy={64 + eyeDy}
         r="7"
         fill="#fff"
         stroke={INK}
@@ -67,19 +81,19 @@ export function Mascot({
       />
       <circle
         cx="74"
-        cy="64"
+        cy={64 + eyeDy}
         r="7"
         fill="#fff"
         stroke={INK}
         strokeWidth="2.5"
       />
-      <circle cx="47.5" cy="65" r="3.2" fill={INK} />
-      <circle cx="75.5" cy="65" r="3.2" fill={INK} />
-      <circle cx="46" cy="63" r="1.2" fill="#fff" />
-      <circle cx="74" cy="63" r="1.2" fill="#fff" />
+      <circle cx="47.5" cy={65 + eyeDy} r="3.2" fill={INK} />
+      <circle cx="75.5" cy={65 + eyeDy} r="3.2" fill={INK} />
+      <circle cx="46" cy={63 + eyeDy} r="1.2" fill="#fff" />
+      <circle cx="74" cy={63 + eyeDy} r="1.2" fill="#fff" />
       {/* 口 */}
       <path
-        d="M52 78 Q60 86 68 78"
+        d={MOUTH_PATH[expression]}
         fill="none"
         stroke={INK}
         strokeWidth="3"

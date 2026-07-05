@@ -2,6 +2,15 @@
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
+    screens: {
+      // 極小スマホ幅（〜400px）とそれ以上を区別するためのブレークポイントを追加
+      xs: '400px',
+      sm: '640px',
+      md: '768px',
+      lg: '1024px',
+      xl: '1280px',
+      '2xl': '1536px',
+    },
     extend: {
       colors: {
         // ポップ・カートゥーン路線のカラーパレット
@@ -86,6 +95,27 @@ export default {
             transform: 'rotateX(720deg) rotateY(1080deg) rotateZ(360deg)',
           },
         },
+        // 勝利演出：紙吹雪が舞い落ちる（ResultOverlay）
+        confettiFall: {
+          '0%': { transform: 'translateY(-10vh) rotate(0deg)', opacity: '1' },
+          '100%': {
+            transform: 'translateY(110vh) rotate(540deg)',
+            opacity: '0.9',
+          },
+        },
+        // 手番開始バナー：ポップして少し留まり消える（TurnBanner）
+        bannerPop: {
+          '0%': { transform: 'scale(0.6)', opacity: '0' },
+          '15%': { transform: 'scale(1.08)', opacity: '1' },
+          '25%': { transform: 'scale(1)', opacity: '1' },
+          '80%': { transform: 'scale(1)', opacity: '1' },
+          '100%': { transform: 'scale(0.92)', opacity: '0' },
+        },
+        // モバイル用サイドパネルドロワーが右からスライドイン
+        drawerIn: {
+          '0%': { transform: 'translateX(100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
       },
       animation: {
         'dice-pop': 'dicePop 0.4s ease-out',
@@ -95,6 +125,9 @@ export default {
         bob: 'bob 2.4s ease-in-out infinite',
         'dice-tumble': 'diceTumble 0.55s linear infinite',
         'card-flip': 'cardFlip 0.5s ease-out',
+        'confetti-fall': 'confettiFall linear forwards',
+        'banner-pop': 'bannerPop 1.1s ease-out forwards',
+        'drawer-in': 'drawerIn 0.25s cubic-bezier(0.32,0.72,0,1)',
       },
     },
   },
