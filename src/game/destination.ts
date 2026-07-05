@@ -18,7 +18,7 @@ const DEST_MIN_DIST = 6;
 
 /** 到着ボーナス（円）。ゲームが進むほど大きくなり、逆転の芽を残す。 */
 export function arrivalBonus(turn: number): number {
-  return 2_000_000 + turn * 150_000;
+  return 2_500_000 + turn * 250_000;
 }
 
 /** 目的地候補（主要駅）。 */
