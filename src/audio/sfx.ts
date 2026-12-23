@@ -331,20 +331,101 @@ export const sfx = {
       }),
     );
   },
-  /** アカジンの悪さ。 */
-  akajin() {
-    tone({ freq: 70, freqEnd: 40, dur: 0.9, type: 'sawtooth', vol: 0.4 });
-    hiss({ dur: 0.8, freq: 300, freqEnd: 90, vol: 0.5, type: 'lowpass' });
-    [0, 6, 1, 7].forEach((s, i) =>
+  /** アカジンの高笑い。k = 声の高さ。 */
+  cackle(k = 1) {
+    [0, 0.13, 0.25, 0.36, 0.46].forEach((delay, i) => {
+      const f = 420 * k * (1 + (i % 2) * 0.18) * 0.95 ** i;
       tone({
-        freq: note(s - 9),
-        freqEnd: note(s - 11),
-        dur: 0.18,
+        freq: f * 1.35,
+        freqEnd: f,
+        dur: 0.1,
         type: 'square',
-        vol: 0.3,
-        delay: i * 0.15,
+        vol: 0.22,
+        delay,
+      });
+      tone({
+        freq: f * 2.7,
+        freqEnd: f * 2,
+        dur: 0.07,
+        type: 'triangle',
+        vol: 0.16,
+        delay,
+      });
+    });
+  },
+  /** 変身の前ぶれ：低いうなりが、だんだんせり上がる。 */
+  brew() {
+    tone({ freq: 48, freqEnd: 190, dur: 1.7, type: 'sawtooth', vol: 0.34 });
+    tone({ freq: 51, freqEnd: 203, dur: 1.7, type: 'sawtooth', vol: 0.26 });
+    hiss({ dur: 1.7, freq: 200, freqEnd: 2400, vol: 0.35, type: 'bandpass' });
+    for (let i = 0; i < 9; i++)
+      tone({
+        freq: 70,
+        freqEnd: 42,
+        dur: 0.12,
+        vol: 0.5,
+        delay: 1.7 * (1 - 0.72 ** i),
+      });
+  },
+  /** 変身した瞬間。福の姿なら明るい和音。 */
+  morph(lucky: boolean) {
+    hiss({ dur: 0.9, freq: 5200, freqEnd: 160, vol: 0.7, type: 'lowpass' });
+    tone({ freq: 95, freqEnd: 30, dur: 1, vol: 0.8 });
+    (lucky ? [0, 4, 7, 12, 16] : [-12, -6, 0, 1, 6]).forEach((s) =>
+      tone({
+        freq: note(s),
+        dur: 1.3,
+        type: lucky ? 'triangle' : 'sawtooth',
+        vol: lucky ? 0.3 : 0.2,
+        delay: 0.05,
       }),
     );
+  },
+  /** ずしん。 */
+  slam() {
+    tone({ freq: 120, freqEnd: 34, dur: 0.45, vol: 0.85 });
+    hiss({ dur: 0.3, freq: 900, freqEnd: 120, vol: 0.55, type: 'lowpass' });
+  },
+  boing() {
+    tone({ freq: 170, freqEnd: 520, dur: 0.2, type: 'triangle', vol: 0.45 });
+  },
+  /** 泡がはじける。 */
+  pop() {
+    hiss({ dur: 0.16, freq: 7000, freqEnd: 900, vol: 0.95, type: 'highpass' });
+    tone({ freq: 900, freqEnd: 60, dur: 0.22, type: 'square', vol: 0.4 });
+    tone({
+      freq: 700,
+      freqEnd: 90,
+      dur: 1.5,
+      type: 'triangle',
+      vol: 0.3,
+      delay: 0.2,
+    });
+  },
+  /** 鎖のじゃらじゃら。 */
+  rattle() {
+    for (let i = 0; i < 9; i++)
+      tone({
+        freq: 1500 + ((i * 677) % 1300),
+        dur: 0.05,
+        type: 'square',
+        vol: 0.13,
+        delay: i * 0.055,
+      });
+    hiss({ dur: 0.5, freq: 4200, vol: 0.2, type: 'bandpass' });
+  },
+  /** ビリッ。 */
+  rip() {
+    hiss({ dur: 0.26, freq: 1500, freqEnd: 5200, vol: 0.6, type: 'bandpass' });
+  },
+  /** ロケットの発射。 */
+  rocket() {
+    hiss({ dur: 1.7, freq: 300, freqEnd: 2600, vol: 0.65, type: 'bandpass' });
+    tone({ freq: 60, freqEnd: 320, dur: 1.4, type: 'sawtooth', vol: 0.3 });
+  },
+  snore() {
+    hiss({ dur: 0.7, freq: 260, freqEnd: 420, vol: 0.4, type: 'bandpass' });
+    tone({ freq: 620, freqEnd: 900, dur: 0.5, vol: 0.14, delay: 0.8 });
   },
   /** 目的地の発表：ジャン！ */
   reveal() {

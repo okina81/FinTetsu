@@ -68,6 +68,7 @@ blender --background blender/fintetsu.blend --python blender/render_portraits.py
 | `build_assets.py`     | 盤面・列車・店・駅。ほかのファイルも読み込む  |
 | `scenery.py`          | 街並み・名所・名物・乗り物・生き物            |
 | `people.py`           | 社長 4 人と案内役のふくろう駅長               |
+| `akajin.py`           | アカジンの7つの姿（体・腕・表情を別部品に）   |
 | `heroes.py`           | 列車・駅・店・名所・街並み                    |
 | `squares.py`          | マスの台・飾り・小物、特別なマスの建物        |
 | `icons.py`            | メニューとカードのアイコン                    |

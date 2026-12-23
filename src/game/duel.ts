@@ -1,6 +1,6 @@
 import type { Akajin } from './akajin';
 import type { Branch, Player } from './types';
-import { akajinName } from './akajin';
+import { akajinName, isLucky, sendAkajin } from './akajin';
 import { marketValueOf, netWorth } from './finance';
 import { lineBase, ownersOf, type DominoState } from './domino';
 import { monthOf, nextClosing } from './calendar';
@@ -172,10 +172,11 @@ export function strikeWith(
       };
     }
     case 'invite': {
-      if (s.akajin?.holderId === vicId) return null;
+      if (s.akajin?.holderId === vicId && !isLucky(s.akajin)) return null;
+      const akajin = sendAkajin(s.akajin, vicId);
       return {
-        akajin: { holderId: vicId, months: s.akajin?.months ?? 0 },
-        text: `${s.akajin ? akajinName(s.akajin) : 'アカジン'}が${vic.name}にとりついた！`,
+        akajin,
+        text: `${akajinName(akajin)}が${vic.name}にとりついた！`,
       };
     }
     default:

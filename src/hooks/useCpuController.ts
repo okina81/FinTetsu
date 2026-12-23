@@ -3,6 +3,7 @@ import { useGameStore, type GameStore } from '@/store/gameStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useViewStore } from '@/store/viewStore';
 import { DUEL_MS } from '@/components/Duel';
+import { ACT_READ, ACT_TIME } from '@/game/akajinShow';
 import {
   autoStep,
   decideCard,
@@ -78,7 +79,11 @@ export function useCpuController(): void {
         case 'event':
           return later(WAIT.choice, () => get().applyEventCard());
         case 'mischief':
-          return later(WAIT.choice, () => get().closeMischief());
+          // 芝居と、ひとことを読む時間
+          return later(
+            ACT_TIME[s.mischief?.act ?? 'waste'] * 1000 + ACT_READ,
+            () => get().closeMischief(),
+          );
         case 'arrival':
           return later(WAIT.arrival, () => get().closeArrival());
         case 'action':

@@ -1,5 +1,6 @@
 import type { GameStore } from '@/store/gameStore';
 import { randOf } from '@/store/gameStore';
+import { isLucky } from './akajin';
 import { BRANCH_SPECS, MAX_BRANCH_LEVEL } from './branchSpec';
 import { nextClosing } from './calendar';
 import {
@@ -72,6 +73,18 @@ export function pickMove(s: GameStore): MoveOption | null {
   if (difficulty === 'easy' && randOf(s, 'whim') < EASY_RANDOM_MOVE_CHANCE)
     return options[Math.floor(randOf(s, 'whim', 1) * options.length)];
 
+  const aka = s.akajin;
+  const mine = aka?.holderId === me.id;
+  const cursed = mine && !isLucky(aka);
+  /** すれ違いで、アカジンをわたす・もらうことのうれしさ。 */
+  const contact = (path: string[]): number => {
+    if (!aka) return 0;
+    const met = s.players.filter(
+      (p) => p.id !== me.id && !p.bankrupt && path.includes(p.position),
+    );
+    if (!met.some((p) => mine || p.id === aka.holderId)) return 0;
+    return mine === isLucky(aka) ? -5 : 5;
+  };
   /** 目的地へ 1 マス近づくことの値打ち（円）。 */
   const step = arrivalBonus(s.turn) / 14;
   const appeal = (id: string): number => {
@@ -81,7 +94,7 @@ export function pickMove(s: GameStore): MoveOption | null {
     if (kind === 'card') return me.cards.length < HAND_MAX - 2 ? 2 : 0.5;
     if (kind === 'lottery') return 2;
     if (kind === 'shop') return me.cash > 3_000_000 ? 2 : 0.5;
-    if (kind === 'spa') return s.akajin?.holderId === me.id ? 9 : 1.5;
+    if (kind === 'spa') return cursed ? 9 : 1.5;
     if (kind === 'airport') {
       // 飛んだ先が、いまより目的地にずっと近ければ値打ちがある
       const f = flightsFrom(id, dest, s.turn)[0];
@@ -104,7 +117,8 @@ export function pickMove(s: GameStore): MoveOption | null {
     .map((o, i) => ({
       o,
       v:
-        appeal(o.dest) -
+        appeal(o.dest) +
+        contact(o.path.slice(1)) -
         (dest ? graphDistance(o.dest, dest) : 0) +
         randOf(s, 'move', i) * 0.5, // 同点は毎回同じにならないように
     }))
@@ -143,7 +157,10 @@ function harm(s: GameStore, id: HandCardId, vic: Player): number {
     case 'slow':
       return 1e6;
     case 'invite':
-      return s.akajin?.holderId === me.id ? 5e6 : 2e6;
+      // 福の姿は手放さず、よその福はこわしにいく
+      if (!s.akajin) return 2e6;
+      if (isLucky(s.akajin)) return s.akajin.holderId === me.id ? 0 : 4e6;
+      return s.akajin.holderId === me.id ? 5e6 : 2e6;
     default:
       return 0;
   }
@@ -207,7 +224,7 @@ export function decideCard(
     : undefined;
   const owed = s.payableOf(me.id);
   return (
-    tryUse('talisman', s.akajin?.holderId === me.id) ||
+    tryUse('talisman', s.akajin?.holderId === me.id && !isLucky(s.akajin)) ||
     tryUse('exact', dist >= 1 && dist <= 6, dist) ||
     tryUse('insurance', s.forecast().failures.length > 0) ||
     tryUse('cancel', owed > 3_000_000 && owed > receivable * 2) ||

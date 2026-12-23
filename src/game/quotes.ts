@@ -1,4 +1,5 @@
 import type { GameStore } from '@/store/gameStore';
+import { isLucky } from './akajin';
 
 /** 出来事の種類ごとの、社長 4 人のひとこと（席順）。 */
 const LINES = {
@@ -56,6 +57,18 @@ const LINES = {
     ['備えあれば憂いなしじゃ', '甘い甘い'],
     ['想定ずみよ', '残念でした'],
   ],
+  lucky: [
+    ['福の神だ、やったー！', 'ずっとここにいてね！'],
+    ['オレ様の人徳だな！', '来た来た来たー！'],
+    ['ありがたや、ありがたや', '長生きはするもんじゃ'],
+    ['完璧な経営のごほうびね', 'だれにも渡さないわ'],
+  ],
+  morph: [
+    ['な、なに！？ 変わったぞ！', 'うわぁ、助けてー！'],
+    ['なんじゃこりゃー！？', 'お、おもしれぇ…！'],
+    ['ひえぇ、くわばら…', '寿命がちぢむわい'],
+    ['想定外よ、こんなの！', '悪い予感しかしないわ'],
+  ],
   akajin: [
     ['わっ、アカジン！？', 'こっちに来ないで！'],
     ['くっつくな、暑苦しい！', 'オレに憑くとはいい度胸だ'],
@@ -80,7 +93,13 @@ export function lineFor(s: GameStore, p: GameStore): Said | null {
     return say(s.duel.to[0], s.duel.outcome === 'hit' ? 'hurt' : 'block');
   if (s.phase === 'arrival' && p.phase !== 'arrival') return say(me.id, 'goal');
   if (s.akajin && s.akajin.holderId !== p.akajin?.holderId)
-    return say(s.akajin.holderId, 'akajin');
+    return say(s.akajin.holderId, isLucky(s.akajin) ? 'lucky' : 'akajin');
+  // 変身のおどろきは、芝居が終わって番が進むときに
+  if (p.mischief?.act === 'morph' && !s.mischief)
+    return say(
+      p.mischief.playerId,
+      p.mischief.form === 'black' ? 'lucky' : 'morph',
+    );
   if (s.phase === 'square' && p.phase !== 'square' && s.square) {
     if (s.square.kind === 'plus') return say(me.id, 'plus');
     if (s.square.kind === 'minus') return say(me.id, 'minus');

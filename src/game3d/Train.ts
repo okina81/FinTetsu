@@ -31,6 +31,9 @@ export class Train {
   warp = 1;
   /** 引いた画面の攻防で、見えるように大きくする倍率。 */
   zoom = 1;
+  /** 空へ飛ばされているときの高さと、回った角度。 */
+  lift = 0;
+  spin = 0;
   private size = 1;
 
   readonly boss: THREE.Group;
@@ -139,13 +142,13 @@ export class Train {
     const shock = this.jolt * this.power;
     this.group.position.set(
       head.x + this.offset.x,
-      Math.abs(Math.sin(this.jolt * Math.PI * 2)) * shock * 1.1,
+      Math.abs(Math.sin(this.jolt * Math.PI * 2)) * shock * 1.1 + this.lift,
       head.y + this.offset.y,
     );
     this.group.rotation.set(
       Math.sin(this.jolt * 13) * shock * 0.32,
       0,
-      Math.sin(this.jolt * 11) * shock * 0.26,
+      Math.sin(this.jolt * 11) * shock * 0.26 + this.spin,
     );
 
     // 倍率をかけても連結がずれないよう、ローカル座標に割り戻す
