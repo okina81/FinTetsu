@@ -76,7 +76,16 @@ export function Icon({
   );
 }
 
-export type Mood = 'normal' | 'happy' | 'sad';
+/** win / lose は、足まで入った全身のポーズ。 */
+export type Mood =
+  | 'normal'
+  | 'happy'
+  | 'sad'
+  | 'angry'
+  | 'shock'
+  | 'smug'
+  | 'win'
+  | 'lose';
 
 /** 社長の立ち絵。席順で 4 人が決まる。 */
 export function Boss({
@@ -119,7 +128,7 @@ export function Face({
         src={`/img/boss${seat % 4}_${mood}.webp`}
         alt=""
         draggable={false}
-        className="h-full w-full origin-[50%_18%] scale-[1.55] object-contain"
+        className="h-full w-full origin-center scale-[1.9] object-contain"
       />
     </span>
   );
@@ -130,7 +139,7 @@ export function Navi({
   mood = 'normal',
   className = '',
 }: {
-  mood?: Mood;
+  mood?: 'normal' | 'happy' | 'sad';
   className?: string;
 }) {
   return (

@@ -17,6 +17,7 @@ import { sfx } from '@/audio/sfx';
 import { Assets, place } from './assets';
 import { Terrain } from './terrain';
 import { Train } from './Train';
+import type { Act } from './boss';
 import { TextSprite, mergeLabels } from './labels';
 import { Daylight } from './daylight';
 import { Life, Rain } from './life';
@@ -25,7 +26,7 @@ import { DuelShow } from './duel';
 import { Net, SHOP } from './net';
 import { Post } from './post';
 import { env } from './shading';
-import { lineFor } from '@/game/quotes';
+import { lineFor, type LineKind } from '@/game/quotes';
 import { formatMan } from '@/game/format';
 import { UNIT, nodeAt, nodeX, nodeZ, hash2 } from './coords';
 
@@ -61,6 +62,22 @@ const PARTICLE: Record<Season, { color: string; fall: number; size: number }> =
     autumn: { color: '#e8772e', fall: 1.1, size: 0.2 },
     winter: { color: '#ffffff', fall: 1.5, size: 0.15 },
   };
+
+/** せりふの種類ごとの、社長の芝居。 */
+const ACT_FOR: Record<LineKind, [Act, number?]> = {
+  build: ['point'],
+  grow: ['proud'],
+  fee: ['cry'],
+  plus: ['cheer'],
+  minus: ['cry'],
+  goal: ['cheer', 5],
+  link: ['wave'],
+  hurt: ['angry'],
+  block: ['proud'],
+  lucky: ['cheer'],
+  morph: ['shock'],
+  akajin: ['shock'],
+};
 
 /**
  * 3D 盤面。Zustand の gameStore を購読して表示に反映し、移動中は
@@ -783,7 +800,14 @@ export class World {
         );
     }
     const said = lineFor(s, p);
-    if (said) this.talk(said.playerId, said.text);
+    if (said) {
+      this.talk(said.playerId, said.text);
+      this.trains.get(said.playerId)?.act(...ACT_FOR[said.kind]);
+      sfx.voice(
+        s.players.findIndex((q) => q.id === said.playerId),
+        said.text.length,
+      );
+    }
   }
 
   /** お金の増減：コインとお札、数字を列車の上に出す。 */
@@ -806,7 +830,7 @@ export class World {
         x,
         z + i * 0.02,
       );
-      if (d > 0) t.joy();
+      if (!t.boss.busy) t.act(d > 0 ? 'cheer' : 'cry');
     }
     const fee = paying && minus.length === 1;
     if (fee && plus.length === 1)
@@ -1279,9 +1303,16 @@ export class World {
       this.duelShot = null;
       this.focusTo.copy(this.duelWas);
     }
-    for (const t of this.trains.values())
-      t.update(dt, this.time, this.step?.train === t);
     const me = this.trains.get(s.players[s.currentPlayerIndex]?.id ?? '');
+    // 番の社長はこちらを向き、ほかの社長は番の列車を目で追う
+    for (const t of this.trains.values())
+      t.update(
+        dt,
+        this.time,
+        this.step?.train === t,
+        t === me ? null : (me?.head ?? null),
+        t === me ? 1 : 0.35,
+      );
 
     // カメラ
     const mode = useViewStore.getState().mode;

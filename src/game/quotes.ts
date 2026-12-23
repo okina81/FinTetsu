@@ -77,15 +77,16 @@ const LINES = {
   ],
 } as const;
 
-type Said = { playerId: string; text: string };
+export type LineKind = keyof typeof LINES;
+type Said = { playerId: string; text: string; kind: LineKind };
 
 /** 状態の変化から、だれが何を言うかを決める。何もなければ null。 */
 export function lineFor(s: GameStore, p: GameStore): Said | null {
-  const say = (id: string, kind: keyof typeof LINES): Said | null => {
+  const say = (id: string, kind: LineKind): Said | null => {
     const seat = s.players.findIndex((q) => q.id === id);
     if (seat < 0 || s.players[seat].bankrupt) return null;
     const l = LINES[kind][seat % 4];
-    return { playerId: id, text: l[(s.turn + seat) % l.length] };
+    return { playerId: id, text: l[(s.turn + seat) % l.length], kind };
   };
   const me = s.players[s.currentPlayerIndex];
   if (!me) return null;

@@ -8,7 +8,11 @@ import {
   moodFor,
   applyMoodToNote,
   songFor,
+  toneFor,
 } from './bgm';
+import { existsSync } from 'node:fs';
+import { RECIPES, SAMPLES, type Recipe } from './samples';
+import { trackAt } from './tracks';
 import { SONGS, parseChord, parseMelody } from './songs';
 
 describe('audio gain', () => {
@@ -106,5 +110,48 @@ describe('曲のデータ', () => {
     expect(songFor({ ...s, turn: 10 })).toBe('winter');
     expect(songFor({ ...s, phase: 'settlement' })).toBe('settle');
     expect(songFor({ ...s, phase: 'gameover' })).toBe('result');
+  });
+});
+
+describe('録音の音源', () => {
+  it('効果音のファイルがそろい、使わない録音がない', () => {
+    const used = new Set<string>();
+    const take = (r: Recipe) => r.layers.forEach(([id]) => used.add(id));
+    for (const [name, f] of Object.entries(RECIPES))
+      for (const a of name === 'duel'
+        ? ['hit', 'guard', 'mirror']
+        : name === 'event'
+          ? ['chance', 'happening']
+          : name === 'morph'
+            ? [true, false]
+            : [1, 1.3])
+        take((f as (x: unknown) => Recipe)(a));
+    for (const id of SAMPLES)
+      expect(existsSync(`public/audio/se/${id}.ogg`), id).toBe(true);
+    expect(SAMPLES.filter((id) => !used.has(id))).toEqual([]);
+  });
+  it('どの場面にも曲があり、結果発表は勝利の曲のあと行進曲をくり返す', () => {
+    for (const s of Object.keys(SONGS) as (keyof typeof SONGS)[])
+      for (let i = 0; i < 4; i++)
+        expect(existsSync(`public/audio/bgm/${trackAt(s, i)}.ogg`), s).toBe(
+          true,
+        );
+    expect([0, 1, 2, 3].map((i) => trackAt('result', i))).toEqual([
+      'victory',
+      'title',
+      'title',
+      'title',
+    ]);
+    expect([0, 1, 2].map((i) => trackAt('spring', i))).toEqual([
+      'spring1',
+      'spring2',
+      'spring1',
+    ]);
+    expect(trackAt('akajin', 0, true)).toBe('boss');
+  });
+  it('不況はこもって遅く、好況は少し速い', () => {
+    expect(toneFor('gloomy').rate).toBeLessThan(1);
+    expect(toneFor('gloomy').cutoff).toBeLessThan(5000);
+    expect(toneFor('bright').rate).toBeGreaterThan(1);
   });
 });

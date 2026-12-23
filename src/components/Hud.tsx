@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FORMS, formOf } from '@/game/akajin';
-import { formatMan, useGameStore } from '@/store/gameStore';
+import { formatMan, useGameStore, type GameStore } from '@/store/gameStore';
 import { economyLabel, type EconomyLevel } from '@/game/finance';
 import { useForecast, lineIncome } from '@/hooks/useForecast';
 import { useViewStore } from '@/store/viewStore';
@@ -18,7 +18,7 @@ import { COASTLINE, GRID_COLS, GRID_ROWS } from '@/game/boardData';
 import { CITY_BY_ID, NODE_BY_ID } from '@/game/mapData';
 import { useCountUp } from '@/hooks/useCountUp';
 import type { Player } from '@/game/types';
-import { Boss, Face, Icon, type IconName } from './Art';
+import { Boss, Face, Icon, type IconName, type Mood } from './Art';
 import { pressButton, releaseButton, type Button } from '@/input/input';
 
 const SEASON: Record<Season, { icon: IconName; bg: string }> = {
@@ -389,6 +389,26 @@ function Typed({ text }: { text: string }) {
   );
 }
 
+/** いまの出来事に合わせた、番の社長の顔。 */
+function moodNow(s: GameStore): Mood {
+  const me = s.players[s.currentPlayerIndex];
+  if (me?.bankrupt) return 'sad';
+  switch (s.phase) {
+    case 'arrival':
+      return 'happy';
+    case 'pay':
+      return 'shock';
+    case 'mischief':
+      return s.mischief?.form === 'black' ? 'happy' : 'shock';
+    case 'square':
+      return s.square?.kind === 'minus' ? 'sad' : 'happy';
+    case 'move':
+      return 'smug';
+    default:
+      return 'normal';
+  }
+}
+
 /** 下のメッセージ欄。 */
 export function MessageWindow() {
   const message = useGameStore((s) => s.message);
@@ -396,13 +416,14 @@ export function MessageWindow() {
   const phase = useGameStore((s) => s.phase);
   const seat = useGameStore((s) => s.currentPlayerIndex);
   const spin = useViewStore((s) => s.cinema === 'spin');
+  const mood = useGameStore(moodNow);
   const waiting = me?.isCpu && phase === 'roll';
   return (
     <div className="win relative flex min-h-[52px] items-center gap-2 py-1.5 pl-[72px] pr-3 text-[13px] leading-snug sm:min-h-[60px] sm:pl-[104px] sm:pr-4 sm:text-base">
       <Boss
-        key={seat}
+        key={`${seat}${mood}`}
         seat={seat}
-        mood={me?.bankrupt ? 'sad' : phase === 'arrival' ? 'happy' : 'normal'}
+        mood={mood}
         className="pointer-events-none absolute bottom-0 left-1 -mb-1 h-[84px] w-[66px] animate-slide-up object-cover object-bottom sm:h-[124px] sm:w-[96px]"
       />
       <span

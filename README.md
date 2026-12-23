@@ -62,17 +62,17 @@ sh blender/build.sh "/c/Program Files/Blender Foundation/Blender 5.3/blender.exe
 blender --background blender/fintetsu.blend --python blender/render_portraits.py -- 0/1 ic_link,ic_booster
 ```
 
-| ファイル              | 中身                                          |
-| --------------------- | --------------------------------------------- |
-| `kit.py`              | 部品と材質、陰影の焼き込み                    |
-| `build_assets.py`     | 盤面・列車・店・駅。ほかのファイルも読み込む  |
-| `scenery.py`          | 街並み・名所・名物・乗り物・生き物            |
-| `people.py`           | 社長 4 人と案内役のふくろう駅長               |
-| `akajin.py`           | アカジンの7つの姿（体・腕・表情を別部品に）   |
-| `heroes.py`           | 列車・駅・店・名所・街並み                    |
-| `squares.py`          | マスの台・飾り・小物、特別なマスの建物        |
-| `icons.py`            | メニューとカードのアイコン                    |
-| `render_portraits.py` | 立ち絵とアイコンを `public/img/*.webp` に描画 |
+| ファイル              | 中身                                                      |
+| --------------------- | --------------------------------------------------------- |
+| `kit.py`              | 部品と材質、陰影の焼き込み                                |
+| `build_assets.py`     | 盤面・列車・店・駅。ほかのファイルも読み込む              |
+| `scenery.py`          | 街並み・名所・名物・乗り物・生き物                        |
+| `people.py`           | 社長 4 人（体・頭・腕・表情の部品）と案内役のふくろう駅長 |
+| `akajin.py`           | アカジンの7つの姿（体・腕・表情を別部品に）               |
+| `heroes.py`           | 列車・駅・店・名所・街並み                                |
+| `squares.py`          | マスの台・飾り・小物、特別なマスの建物                    |
+| `icons.py`            | メニューとカードのアイコン                                |
+| `render_portraits.py` | 立ち絵とアイコンを `public/img/*.webp` に描画             |
 
 生成物はコミットしてあるので、遊ぶだけなら Blender は不要。
 
@@ -123,6 +123,7 @@ blender/          3D モデルと立ち絵の生成スクリプト
 scripts/          盤面データの生成スクリプト
 public/models/    board.glb（生成物）
 public/img/       立ち絵（生成物）
+public/audio/     音楽と効果音（すべて CC0。出どころは CREDITS.md）
 src/
 ├── App.tsx       画面の組み立て
 ├── components/   HUD・コマンド・演出・モーダル（Window.tsx が共通部品）
@@ -131,7 +132,7 @@ src/
 ├── game/         ルールとデータ（盤面・暦・手札・カードの攻防・特別なマス・決済ドミノ・財務・CPU の考え方）
 ├── store/        gameStore（進行）/ viewStore（表示）/ 設定 / 戦績
 ├── hooks/        CPU 操作・音・戦績
-└── audio/        BGM・効果音（実行時に合成）
+└── audio/        BGM・効果音（録音の再生と、使えないときの合成）
 ```
 
 開発時は `window.__gameStore`（状態）と `window.__FINTETSU__.debug()`

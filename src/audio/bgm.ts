@@ -1,7 +1,7 @@
 import { useSettingsStore } from '@/store/settingsStore';
 import { useGameStore, type GameStore } from '@/store/gameStore';
 import type { EconomyLevel } from '@/game/finance';
-import { isScary } from '@/game/akajin';
+import { formOf, isScary } from '@/game/akajin';
 import { seasonOf, type Season } from '@/game/calendar';
 import {
   SONGS,
@@ -12,11 +12,15 @@ import {
   type Song,
   type SongId,
 } from './songs';
+import { loadTrack, trackAt } from './tracks';
 
 /**
- * 音楽。音源ファイルを使わず、その場で合成して演奏する。
+ * 音楽。録音の曲（tracks.ts）を流し、読み込めない環境ではその場で合成して演奏する。
  *
- * - 季節と場面で 8 曲を切り替える（songs.ts）
+ * - 季節と場面で曲を切り替える。季節の曲は、寄り道のあと続きから鳴らす
+ * - 景気が悪いとこもって遅く、良いと少し速くなる
+ *
+ * 合成のほう（songs.ts の 8 曲）：
  * - 少し先の音まで予約しておく方式なので、描画が重くてもリズムが乱れない
  * - 旋律・対旋律・和音・ベース・打楽器を残響とコンプレッサーでまとめる
  * - 景気が悪いと短調寄りに、良いと華やかになる（段の変わり目で切り替え）
@@ -502,16 +506,44 @@ const TICK = 90;
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let duck: GainNode | null = null;
+/** 合成の曲だけを通す、まとめのコンプレッサー。 */
+let glue: DynamicsCompressorNode | null = null;
 let ambience: GainNode | null = null;
+let hush: AudioBuffer | null = null;
 let bus: Bus | null = null;
 let fade: GainNode | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 let off: (() => void)[] = [];
 let song: SongId = 'title';
+let big = false;
 let step = 0;
 let nextAt = 0;
 let mood: Mood = 'normal';
 let birdAt = 0;
+
+/** 録音の曲の、いま鳴っているもの。 */
+type Playing = {
+  src: AudioBufferSourceNode;
+  tone: BiquadFilterNode;
+  index: number;
+  /** 曲の頭が鳴った（はずの）時刻。 */
+  from: number;
+};
+let playing: Playing | null = null;
+/** 季節の曲は、寄り道から戻ったときに続きから鳴らす。 */
+const resume = new Map<SongId, { index: number; at: number }>();
+const SEASONS: readonly SongId[] = ['spring', 'summer', 'autumn', 'winter'];
+/** 録音は -18 LUFS にそろえてある。合成の曲より少しだけ前に出す。 */
+const TRACK_GAIN = 1.45;
+/** 曲の切り替えごとに増える番号。遅れて届いた読み込みを捨てるため。 */
+let ticket = 0;
+
+/** 景気による曲の表情：不況はこもって少し遅く、好況は明るく少し速い。 */
+export function toneFor(m: Mood): { rate: number; cutoff: number } {
+  if (m === 'gloomy') return { rate: 0.965, cutoff: 2600 };
+  if (m === 'bright') return { rate: 1.03, cutoff: 20000 };
+  return { rate: 1, cutoff: 20000 };
+}
 
 function audioCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -537,46 +569,122 @@ function applyVolume(): void {
 }
 
 /** 曲を替える。前の曲はすっと消す。 */
-function change(to: SongId): void {
+function change(to: SongId, isBig: boolean): void {
   if (!ctx || !duck) return;
   const t = ctx.currentTime;
+  if (playing && SEASONS.includes(song) && playing.src.buffer)
+    resume.set(song, {
+      index: playing.index,
+      at: (t - playing.from) % playing.src.buffer.duration,
+    });
   if (fade) {
     const old = fade;
+    const src = playing?.src;
     old.gain.cancelScheduledValues(t);
     old.gain.setTargetAtTime(0, t, 0.16);
-    setTimeout(() => old.disconnect(), 2500);
+    if (src) src.onended = null;
+    setTimeout(() => {
+      src?.stop();
+      old.disconnect();
+    }, 2500);
   }
   fade = ctx.createGain();
   fade.connect(duck);
-  bus = makeBus(ctx, fade);
+  bus = null;
+  playing = null;
   song = to;
-  step = 0;
+  big = isBig;
   mood = moodFor(useGameStore.getState().economy);
-  nextAt = t + 0.45;
+  const kept = resume.get(to);
+  void playTrack(++ticket, kept?.index ?? 0, kept?.at ?? 0);
+}
+
+/** 録音の曲を鳴らす。だめなら合成の曲にする。 */
+async function playTrack(my: number, index: number, at: number) {
+  const c = ctx;
+  if (!c) return;
+  const id = trackAt(song, index, big);
+  let buffer: AudioBuffer;
+  try {
+    buffer = await loadTrack(c, id);
+  } catch {
+    if (my === ticket) playSynth();
+    return;
+  }
+  if (my !== ticket || !fade) return;
+  const src = c.createBufferSource();
+  src.buffer = buffer;
+  const tone = c.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.Q.value = 0.3;
+  const level = c.createGain();
+  level.gain.value = TRACK_GAIN;
+  src.connect(tone).connect(level).connect(fade);
+  // 次も同じ曲なら、継ぎ目なくくり返す
+  src.loop = trackAt(song, index + 1, big) === id;
+  src.onended = () => {
+    if (my === ticket) void playTrack(my, index + 1, 0);
+  };
+  const start = c.currentTime + 0.05;
+  // 途中から始めるときは、ふわっと入る
+  if (at > 0) {
+    fade.gain.setValueAtTime(0, start);
+    fade.gain.linearRampToValueAtTime(1, start + 0.8);
+  }
+  src.start(start, at);
+  playing = { src, tone, index, from: start - at };
+  color(true);
+}
+
+/** 景気に合わせて、録音の曲の表情を変える。 */
+function color(now = false): void {
+  if (!ctx || !playing) return;
+  const { rate, cutoff } = toneFor(SEASONS.includes(song) ? mood : 'normal');
+  const lag = now ? 0.01 : 0.8;
+  playing.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, lag);
+  playing.tone.frequency.setTargetAtTime(cutoff, ctx.currentTime, lag);
+}
+
+/** 合成の曲（録音が使えないとき）。 */
+function playSynth(): void {
+  if (!ctx || !fade || !glue) return;
+  fade.disconnect();
+  fade.connect(glue);
+  bus = makeBus(ctx, fade);
+  step = 0;
+  nextAt = ctx.currentTime + 0.3;
 }
 
 function tick(): void {
-  if (!ctx || !bus) return;
-  // タブが裏にいた間に遅れた分は、鳴らさずに今へ追いつく
-  if (nextAt < ctx.currentTime - 0.1) nextAt = ctx.currentTime + 0.05;
-  while (nextAt < ctx.currentTime + AHEAD) {
-    if (localStepAt(step) === 0)
-      mood = moodFor(useGameStore.getState().economy);
-    playStep(bus, song, step, nextAt, mood);
-    nextAt += 60 / SONGS[song].bpm / 2;
-    step = wrap(step + 1);
+  if (!ctx) return;
+  if (bus) {
+    // タブが裏にいた間に遅れた分は、鳴らさずに今へ追いつく
+    if (nextAt < ctx.currentTime - 0.1) nextAt = ctx.currentTime + 0.05;
+    while (nextAt < ctx.currentTime + AHEAD) {
+      if (localStepAt(step) === 0)
+        mood = moodFor(useGameStore.getState().economy);
+      playStep(bus, song, step, nextAt, mood);
+      nextAt += 60 / SONGS[song].bpm / 2;
+      step = wrap(step + 1);
+    }
+  } else {
+    const m = moodFor(useGameStore.getState().economy);
+    if (m !== mood) {
+      mood = m;
+      color();
+    }
   }
   critters();
 }
 
 /** 季節の鳥や虫の声を、ときどき小さく鳴らす。 */
 function critters(): void {
-  if (!ctx || !ambience || !bus || ctx.currentTime < birdAt) return;
+  if (!ctx || !ambience || !hush || ctx.currentTime < birdAt) return;
   const s = useGameStore.getState();
   const season: Season = s.started ? seasonOf(s.turn) : 'spring';
   birdAt = ctx.currentTime + 4 + Math.random() * 7;
   if (season === 'winter') return;
-  const b: Bus = { ...bus, dry: ambience, wet: ambience };
+  const b: Bus = { c: ctx, dry: ambience, wet: ambience, noise: hush };
   const t = ctx.currentTime + 0.1;
   const pan = Math.random() * 1.6 - 0.8;
   if (season === 'spring') {
@@ -623,9 +731,9 @@ function critters(): void {
 }
 
 /** 波の音をごく小さく流し続ける。 */
-function waves(c: AudioContext, to: AudioNode): void {
+function waves(c: AudioContext, to: AudioNode, sea: AudioBuffer): void {
   const s = c.createBufferSource();
-  s.buffer = noise(c);
+  s.buffer = sea;
   s.loop = true;
   const lp = c.createBiquadFilter();
   lp.type = 'lowpass';
@@ -646,7 +754,7 @@ export function startBgm(): void {
   const c = audioCtx();
   if (!c || timer) return;
   if (c.state === 'suspended') void c.resume();
-  const glue = c.createDynamicsCompressor();
+  glue = c.createDynamicsCompressor();
   glue.threshold.value = -16;
   glue.ratio.value = 3;
   glue.attack.value = 0.006;
@@ -654,23 +762,28 @@ export function startBgm(): void {
   master = c.createGain();
   master.gain.value = 0;
   duck = c.createGain();
-  duck.connect(glue).connect(master).connect(c.destination);
+  glue.connect(duck).connect(master).connect(c.destination);
   ambience = c.createGain();
   ambience.connect(master);
-  waves(c, ambience);
+  hush = noise(c);
+  waves(c, ambience, hush);
   applyVolume();
-  change(songFor(useGameStore.getState()));
+  const isBig = (s: GameStore) => !!s.akajin && formOf(s.akajin) === 'big';
+  const first = useGameStore.getState();
+  change(songFor(first), isBig(first));
   timer = setInterval(tick, TICK);
   off = [
     useSettingsStore.subscribe(applyVolume),
     useGameStore.subscribe((s, p) => {
       const to = songFor(s);
-      if (to !== song) change(to);
+      if (!s.started) resume.clear();
+      if (to !== song || (to === 'akajin' && isBig(s) !== big))
+        change(to, isBig(s));
       // ファンファーレや悪さの間は音楽を下げて、効果音を聞かせる
       const loud = (x: GameStore) =>
         x.phase === 'arrival' || x.phase === 'mischief';
       if (loud(s) !== loud(p) && duck && ctx)
-        duck.gain.setTargetAtTime(loud(s) ? 0.3 : 1, ctx.currentTime, 0.12);
+        duck.gain.setTargetAtTime(loud(s) ? 0.38 : 1, ctx.currentTime, 0.12);
     }),
   ];
 }
@@ -682,6 +795,13 @@ export function stopBgm(): void {
   off = [];
   if (master && ctx) master.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
   const m = master;
-  setTimeout(() => m?.disconnect(), 1500);
-  fade = bus = master = duck = null;
+  const src = playing?.src;
+  if (src) src.onended = null;
+  setTimeout(() => {
+    src?.stop();
+    m?.disconnect();
+  }, 1500);
+  ticket++;
+  playing = null;
+  fade = bus = master = duck = glue = null;
 }

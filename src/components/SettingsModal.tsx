@@ -162,6 +162,14 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
         >
           全画面の切り替え
         </button>
+        <p className="text-xs text-ink-soft">
+          音楽：CleytonKauffman、tomcat、Fupi、skrjablin、Zane Little
+          Music、Kistol、fluffclipse、yd、Spring Spring、RandomMind
+          <br />
+          効果音：Kenney、rubberduck、bart、qubodup、AntumDeluge
+          <br />
+          （OpenGameArt で CC0 として公開されている作品）
+        </p>
       </Win>
     </Backdrop>
   );

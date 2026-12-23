@@ -64,7 +64,7 @@ export function DuelCutIn() {
       <div className="absolute inset-0 mx-auto flex max-w-[1080px] items-end justify-between px-6">
         <Boss
           seat={seat(duel.from)}
-          mood={duel.outcome === 'mirror' ? 'sad' : 'happy'}
+          mood={duel.outcome === 'mirror' ? 'shock' : 'smug'}
           className="h-48 w-40 shrink-0 animate-slide-up"
         />
         <div className="mb-6 flex min-w-0 flex-1 flex-col items-center text-center text-white">
@@ -92,7 +92,7 @@ export function DuelCutIn() {
             <Boss
               key={id}
               seat={seat(id)}
-              mood={hurt ? 'sad' : 'happy'}
+              mood={hurt ? 'angry' : 'smug'}
               className="h-48 w-40 animate-slide-up"
             />
           ))}

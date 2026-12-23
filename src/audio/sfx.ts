@@ -1,7 +1,9 @@
 import { useSettingsStore } from '@/store/settingsStore';
+import { RECIPES, loadSamples, playLayers, type Recipe } from './samples';
 
 /**
- * 効果音エンジン（WebAudio で実行時合成・音源ファイル不要）。
+ * 効果音エンジン（WebAudio）。録音の重ね合わせ（samples.ts）と合成音で鳴らす。
+ * 録音が読み込めない環境では、合成音だけで全部の場面をまかなう。
  *
  * AudioContext はユーザー操作後でないと音を出せないため、最初の操作で
  * unlockAudio() を呼んで resume する。音量は settingsStore の
@@ -52,7 +54,9 @@ function gain(): number {
 /** 初回ユーザー操作で AudioContext を起動／再開する。 */
 export function unlockAudio(): void {
   const c = audioCtx();
-  if (c && c.state === 'suspended') void c.resume();
+  if (!c) return;
+  if (c.state === 'suspended') void c.resume();
+  loadSamples(c);
 }
 
 type ToneOpts = {
@@ -142,7 +146,7 @@ const A4 = 440;
 /** 半音オフセットから周波数。 */
 const note = (semi: number) => A4 * Math.pow(2, semi / 12);
 
-export const sfx = {
+const synth = {
   /** サイコロ：短い上昇ブリップ。 */
   dice() {
     tone({ freq: 320, freqEnd: 720, dur: 0.18, type: 'square', vol: 0.5 });
@@ -489,8 +493,47 @@ export const sfx = {
       hiss({ dur: 0.1, freq: 1800, vol: 0.3, delay: i * 0.13 });
     hiss({ dur: 0.2, freq: 500, vol: 0.7, delay: 0.7, type: 'lowpass' });
   },
+  /** 社長のおしゃべり。席ごとに声の高さがちがう。 */
+  voice(seat: number, len = 6) {
+    const base = [330, 215, 165, 420][seat % 4];
+    const n = Math.min(9, Math.max(3, Math.round(len / 2)));
+    for (let i = 0; i < n; i++) {
+      const f = base * (1 + ((i * 7 + len) % 5) * 0.07 - (i / n) * 0.12);
+      const up = i === n - 1 ? 1.22 : 0.92;
+      const delay = i * 0.085;
+      tone({
+        freq: f,
+        freqEnd: f * up,
+        dur: 0.075,
+        type: seat % 4 === 1 ? 'sawtooth' : 'triangle',
+        vol: seat % 4 === 1 ? 0.16 : 0.34,
+        delay,
+      });
+      tone({ freq: f * 3, freqEnd: f * 2.4, dur: 0.05, vol: 0.09, delay });
+    }
+  },
   /** UI クリック。 */
   click() {
     tone({ freq: 660, dur: 0.04, type: 'square', vol: 0.2 });
   },
 };
+
+/** 録音があれば録音で、なければ合成音で鳴らす。 */
+export const sfx = Object.fromEntries(
+  Object.entries(synth).map(([name, play]) => {
+    const recipe = (
+      RECIPES as Record<string, ((...a: unknown[]) => Recipe) | undefined>
+    )[name];
+    const raw = play as (...a: unknown[]) => void;
+    if (!recipe) return [name, raw];
+    return [
+      name,
+      (...a: unknown[]) => {
+        const c = audioCtx();
+        const { layers, synth: both } = recipe(...a);
+        if (!c || !out || !playLayers(c, out, layers, gain()) || both)
+          raw(...a);
+      },
+    ];
+  }),
+) as typeof synth;

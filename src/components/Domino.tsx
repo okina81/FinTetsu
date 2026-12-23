@@ -104,7 +104,7 @@ export function PayOverlay() {
       <p className="mb-2 flex items-center justify-center gap-2 text-sm">
         <Face
           seat={seatIn(st.players, bill.ownerId)}
-          mood="happy"
+          mood="smug"
           color={owner?.color}
           className="h-9 w-9"
         />
@@ -401,7 +401,7 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
         <div className="win win-red flex animate-pop-in items-center gap-3 px-5 py-2">
           <Boss
             seat={seatIn(s.players, f.playerId)}
-            mood="sad"
+            mood="shock"
             className="h-24 w-20 animate-shiver sm:h-32 sm:w-28"
           />
           <div>
@@ -592,7 +592,7 @@ function ClosingSummary({ report }: { report: ClosingReport }) {
       <Tip id="closing">つながった店が多いほど、入金の倍率が上がります。</Tip>
       {lost && (
         <div className="mb-2 flex items-center gap-3 rounded-xl bg-[#ffe3e0] p-2 text-sm">
-          <Boss seat={0} mood="sad" className="-my-1 h-20 w-16" />
+          <Boss seat={0} mood="lose" className="-my-1 h-20 w-16" />
           <p>
             {lost.by
               ? `${players.find((p) => p.id === lost.by)?.name}の倒産に巻きこまれて、`
