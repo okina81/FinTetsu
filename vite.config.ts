@@ -11,11 +11,11 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 1500,
+    chunkSizeWarningLimit: 900,
     rollupOptions: {
       output: {
         manualChunks: {
-          phaser: ['phaser'],
+          three: ['three'],
           vendor: ['react', 'react-dom', 'zustand'],
         },
       },

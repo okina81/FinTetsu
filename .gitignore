@@ -27,3 +27,9 @@ pnpm-debug.log*
 # vite / ts cache
 *.tsbuildinfo
 .vite/
+
+# Blender の自動バックアップ
+*.blend1
+
+# Python のキャッシュ（blender/ のスクリプト）
+__pycache__/

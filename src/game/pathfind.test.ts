@@ -7,9 +7,9 @@ import {
   shortestPath,
   nextStepToward,
 } from './pathfind';
-import { ROUTES, CITIES } from './mapData';
+import { ROUTES, CITIES, NODES, NODE_BY_ID } from './mapData';
 
-/** 実マップ（約350駅の近接グラフ）に対する到達計算の検証。 */
+/** 実マップ（格子盤面）に対する到達計算の検証。 */
 const adjacency = (id: string) => {
   const set = new Set<string>();
   for (const r of ROUTES) {
@@ -100,5 +100,30 @@ describe('shortestPath / nextStepToward / graphDistance', () => {
     const path = shortestPath(hub.id, goal.id)!;
     expect(graphDistance(hub.id, goal.id)).toBe(path.length - 1);
     expect(graphDistance(hub.id, hub.id)).toBe(0);
+  });
+});
+
+describe('盤面データ', () => {
+  it('すべての線路は上下左右の隣同士を結ぶ（十字キーと一致する）', () => {
+    for (const r of ROUTES) {
+      const a = NODE_BY_ID[r.from];
+      const b = NODE_BY_ID[r.to];
+      expect(Math.abs(a.col - b.col) + Math.abs(a.row - b.row)).toBe(1);
+    }
+  });
+
+  it('全マスが東京からつながっている', () => {
+    for (const n of NODES)
+      expect(graphDistance('tokyo', n.id)).toBeLessThan(Infinity);
+  });
+
+  it('サイコロ 4 個ぶん（24 歩）でも経路がつながっている', () => {
+    const opts = reachableDestinations('tokyo', 24);
+    expect(opts.length).toBeGreaterThan(20);
+    for (const o of opts) {
+      expect(o.path).toHaveLength(25);
+      for (let i = 1; i < o.path.length; i++)
+        expect(neighborsOf(o.path[i - 1])).toContain(o.path[i]);
+    }
   });
 });

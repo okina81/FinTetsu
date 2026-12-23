@@ -1,59 +1,90 @@
 import { useState } from 'react';
 import type { Difficulty, GameConfig } from '@/game/types';
 import { PERSONA_NAMES, CPU_STYLE_ORDER } from '@/game/cpuPersona';
+import { PLAYER_COLORS } from '@/game/theme';
 import { storage } from '@/lib/persist';
+import { formatMan } from '@/game/format';
+import { useGameStore, victoryAssetsOf } from '@/store/gameStore';
+import { Face, Icon } from './Art';
+import { Win, Z } from './Window';
 
 /** 直近のセットアップ設定を次回の既定にするための localStorage キー。 */
-const SETUP_KEY = 'fintetsu:last-config';
-
-/** プレイヤー名の最大文字数。 */
+export const SETUP_KEY = 'fintetsu:last-config';
 const NAME_MAX = 8;
 
-/** ライバル社数の選択肢と、各社の一言説明（登場順のペルソナに対応）。 */
-const CPU_COUNT_OPTIONS: Array<{ count: 1 | 2 | 3; label: string }> = [
-  { count: 1, label: 'サシ勝負' },
-  { count: 2, label: '三つ巴' },
-  { count: 3, label: 'フル参戦' },
+const YEARS: { value: GameConfig['maxTurn']; label: string; desc: string }[] = [
+  {
+    value: 12,
+    label: '1年決戦',
+    desc: '店も線もある中盤から始まる短期戦',
+  },
+  {
+    value: 36,
+    label: '3年',
+    desc: `小さな店2つから育てる。途中でも総資産${formatMan(victoryAssetsOf(36))}に届けば勝ち`,
+  },
+  {
+    value: 60,
+    label: '5年',
+    desc: `じっくり経営。途中でも総資産${formatMan(victoryAssetsOf(60))}に届けば勝ち`,
+  },
+];
+const LEVELS: { value: Difficulty; label: string; desc: string }[] = [
+  { value: 'easy', label: 'やさしい', desc: 'ライバルはのんびり経営' },
+  { value: 'normal', label: 'ふつう', desc: 'ライバルは標準的な判断' },
+  {
+    value: 'hard',
+    label: 'むずかしい',
+    desc: 'ライバルは支払いを読みきり、危ない線を切る',
+  },
 ];
 
-/** 難易度の一言説明。 */
-const DIFFICULTY_OPTIONS: Array<{
-  value: Difficulty;
+const PERSONA_BLURB: Record<(typeof CPU_STYLE_ORDER)[number], string> = {
+  aggressive: '攻撃型・借入も辞さない',
+  defensive: '守備型・堅実経営',
+  balanced: '中庸・バランス重視',
+};
+
+/** 選択肢から 1 つ選ぶ行。 */
+function Choice<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
   label: string;
-  desc: string;
-}> = [
-  { value: 'easy', label: 'やさしい', desc: 'CPUはゆるめ・借入も控えめ' },
-  { value: 'normal', label: 'ふつう', desc: 'CPUは標準的な経営判断' },
-  { value: 'hard', label: 'むずかしい', desc: 'CPUは借入・M&Aに積極的' },
-];
-
-/** ゲーム期間の一言説明。 */
-const MAX_TURN_OPTIONS: Array<{
-  value: 20 | 30 | 40;
-  label: string;
-  desc: string;
-}> = [
-  { value: 20, label: 'みじかい', desc: '20ターンでサクッと決着' },
-  { value: 30, label: 'ふつう', desc: '30ターンでじっくり経営' },
-  { value: 40, label: 'じっくり', desc: '40ターンでとことん育てる' },
-];
-
-/** 直近のセットアップ設定を localStorage から読み込む（無ければ null）。 */
-function loadLastConfig(): Partial<GameConfig> | null {
-  return storage.getJSON<Partial<GameConfig>>(SETUP_KEY);
+  options: { value: T; label: string; desc?: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  const desc = options.find((o) => o.value === value)?.desc;
+  return (
+    <fieldset>
+      <legend className="mb-1 text-sm">{label}</legend>
+      <div className="flex gap-2">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={o.value === value}
+            onClick={() => onChange(o.value)}
+            className={`btn flex-1 px-1 ${o.value === value ? 'btn-on' : ''}`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {desc && <p className="mt-1 text-xs text-ink-soft">{desc}</p>}
+    </fieldset>
+  );
 }
 
-/** セットアップ設定を localStorage に保存し、次回の既定にする。 */
-function saveLastConfig(config: GameConfig): void {
-  storage.setJSON(SETUP_KEY, config);
+/** 保存値が今の選択肢にあればそれを、なければ既定値を使う（旧版の設定対策）。 */
+function known<T>(v: T | undefined, options: { value: T }[], fallback: T): T {
+  return v !== undefined && options.some((o) => o.value === v) ? v : fallback;
 }
 
-/**
- * ゲームセットアップ画面（実装タスク 1）。
- * TitleOverlay から「新しいゲーム」で遷移し、プレイヤー名・ライバル社数・
- * 難易度・ターン数を選んで「ゲームスタート！」で startGame(config) を呼ぶ。
- * 選んだ設定は localStorage に保存し、次回このパネルを開いたときの既定にする。
- */
+/** ゲーム開始前の設定。選んだ内容は次回の既定になる。 */
 export function GameSetup({
   onStart,
   onBack,
@@ -61,157 +92,98 @@ export function GameSetup({
   onStart: (config: Partial<GameConfig>) => void;
   onBack: () => void;
 }) {
-  const last = loadLastConfig();
+  const last = storage.getJSON<Partial<GameConfig>>(SETUP_KEY);
   const [name, setName] = useState(last?.playerName ?? 'あなた');
   const [cpuCount, setCpuCount] = useState<1 | 2 | 3>(last?.cpuCount ?? 3);
-  const [difficulty, setDifficulty] = useState<Difficulty>(
-    last?.difficulty ?? 'normal',
+  const [difficulty, setDifficulty] = useState(
+    known(last?.difficulty, LEVELS, 'normal'),
   );
-  const [maxTurn, setMaxTurn] = useState<20 | 30 | 40>(last?.maxTurn ?? 30);
+  const [maxTurn, setMaxTurn] = useState(known(last?.maxTurn, YEARS, 12));
 
-  const handleStart = () => {
+  const saved = useGameStore((s) => s.hasSavedGame)();
+
+  const start = () => {
     const config: GameConfig = {
       playerName: name.trim().slice(0, NAME_MAX) || 'あなた',
       cpuCount,
       difficulty,
       maxTurn,
     };
-    saveLastConfig(config);
+    storage.setJSON(SETUP_KEY, config);
     onStart(config);
   };
 
   return (
-    <div className="w-[440px] max-w-[92vw] animate-pop-in rounded-pop border-4 border-candy-teal bg-blueberry-700 p-6 shadow-pop-lg">
-      <h2 className="mb-4 text-center font-display text-xl text-finance-gold">
-        🎮 ゲームセットアップ
-      </h2>
-
-      <div className="flex flex-col gap-4">
-        {/* プレイヤー名 */}
-        <label className="block">
-          <div className="mb-1 text-xs text-smoke-gray">社長の名前</div>
-          <input
-            type="text"
-            value={name}
-            maxLength={NAME_MAX}
-            placeholder="あなた"
-            onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-pop bg-blueberry-600 px-3 py-2 text-sm text-off-white shadow-pop outline-none focus:brightness-110"
-          />
-        </label>
-
-        {/* ライバル社数 */}
-        <div>
-          <div className="mb-1.5 text-xs text-smoke-gray">ライバル社数</div>
-          <div className="flex gap-2">
-            {CPU_COUNT_OPTIONS.map((opt) => (
-              <button
-                key={opt.count}
-                type="button"
-                onClick={() => setCpuCount(opt.count)}
-                className={
-                  cpuCount === opt.count
-                    ? 'flex-1 rounded-pop bg-finance-gold px-2 py-2 text-center text-xs font-bold text-midnight-navy shadow-pop'
-                    : 'flex-1 rounded-pop bg-blueberry-600 px-2 py-2 text-center text-xs font-bold text-off-white transition hover:brightness-110'
-                }
-              >
-                <div>{opt.count}社</div>
-                <div className="text-[10px] font-normal opacity-80">
-                  {opt.label}
-                </div>
-              </button>
-            ))}
-          </div>
-          {/* 登場するライバル社のペルソナ紹介 */}
-          <ul className="mt-2 flex flex-col gap-1">
-            {CPU_STYLE_ORDER.slice(0, cpuCount).map((style) => (
-              <li
-                key={style}
-                className="flex items-center justify-between rounded-pop bg-blueberry-600/60 px-2.5 py-1 text-[11px] text-smoke-gray"
-              >
-                <span className="font-bold text-off-white">
-                  {PERSONA_NAMES[style]}
-                </span>
-                <span>{PERSONA_BLURB[style]}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* 難易度 */}
-        <div>
-          <div className="mb-1.5 text-xs text-smoke-gray">難易度</div>
-          <div className="flex gap-2">
-            {DIFFICULTY_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setDifficulty(opt.value)}
-                title={opt.desc}
-                className={
-                  difficulty === opt.value
-                    ? 'flex-1 rounded-pop bg-finance-gold px-2 py-2 text-xs font-bold text-midnight-navy shadow-pop'
-                    : 'flex-1 rounded-pop bg-blueberry-600 px-2 py-2 text-xs font-bold text-off-white transition hover:brightness-110'
-                }
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] text-smoke-gray">
-            {DIFFICULTY_OPTIONS.find((o) => o.value === difficulty)?.desc}
-          </p>
-        </div>
-
-        {/* ゲーム期間 */}
-        <div>
-          <div className="mb-1.5 text-xs text-smoke-gray">ゲーム期間</div>
-          <div className="flex gap-2">
-            {MAX_TURN_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setMaxTurn(opt.value)}
-                title={opt.desc}
-                className={
-                  maxTurn === opt.value
-                    ? 'flex-1 rounded-pop bg-finance-gold px-2 py-2 text-xs font-bold text-midnight-navy shadow-pop'
-                    : 'flex-1 rounded-pop bg-blueberry-600 px-2 py-2 text-xs font-bold text-off-white transition hover:brightness-110'
-                }
-              >
-                {opt.label} {opt.value}T
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-[11px] text-smoke-gray">
-            {MAX_TURN_OPTIONS.find((o) => o.value === maxTurn)?.desc}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 flex gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="rounded-pop bg-blueberry-600 px-5 py-2.5 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5"
-        >
-          ◀ もどる
-        </button>
-        <button
-          type="button"
-          onClick={handleStart}
-          className="flex-1 rounded-pop bg-finance-gold px-5 py-2.5 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5"
-        >
-          🎮 ゲームスタート！
-        </button>
-      </div>
-    </div>
+    <Win
+      z={Z.menu}
+      onCancel={onBack}
+      title={<span className="text-lg">あたらしいゲーム</span>}
+      className="max-h-full w-full max-w-[460px] animate-pop-in"
+      bodyClass="flex flex-col gap-3 p-4"
+      footer={
+        <>
+          {saved && (
+            <p className="mb-1 text-center text-xs text-minus">
+              出発すると、いまの「つづきから」のデータは消えます。
+            </p>
+          )}
+          <button
+            type="button"
+            data-first
+            onClick={start}
+            className="btn btn-gold min-h-12 w-full text-lg short:min-h-10"
+          >
+            <Icon name="train" className="h-8 w-8" />
+            出発進行！
+          </button>
+        </>
+      }
+    >
+      <Choice
+        label="何年あそぶ？"
+        options={YEARS}
+        value={maxTurn}
+        onChange={setMaxTurn}
+      />
+      <Choice
+        label="ライバルの数"
+        options={([1, 2, 3] as const).map((v) => ({
+          value: v,
+          label: `${v}人`,
+        }))}
+        value={cpuCount}
+        onChange={setCpuCount}
+      />
+      <ul className="-mt-1 flex flex-col gap-1 text-xs">
+        {CPU_STYLE_ORDER.slice(0, cpuCount).map((style, i) => (
+          <li
+            key={style}
+            className="flex items-center gap-2 rounded-lg bg-white px-2 py-1"
+          >
+            <Face seat={i + 1} color={PLAYER_COLORS[i + 1]} />
+            <span>{PERSONA_NAMES[style]}</span>
+            <span className="ml-auto text-ink-soft">
+              {PERSONA_BLURB[style]}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Choice
+        label="ライバルの強さ"
+        options={LEVELS}
+        value={difficulty}
+        onChange={setDifficulty}
+      />
+      <label className="block">
+        <span className="mb-1 block text-sm">社長の名前</span>
+        <input
+          type="text"
+          value={name}
+          maxLength={NAME_MAX}
+          onChange={(e) => setName(e.target.value)}
+          className="w-full rounded-xl border-2 border-frame-dark bg-white px-3 py-2 outline-none focus:border-[#ff8a00]"
+        />
+      </label>
+    </Win>
   );
 }
-
-/** ライバル社ペルソナの一言説明（登場順に対応）。 */
-const PERSONA_BLURB: Record<(typeof CPU_STYLE_ORDER)[number], string> = {
-  aggressive: '攻撃型・借入も辞さない',
-  defensive: '守備型・堅実経営',
-  balanced: '中庸・バランス重視',
-};

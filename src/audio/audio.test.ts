@@ -7,7 +7,9 @@ import {
   isFillBar,
   moodFor,
   applyMoodToNote,
+  songFor,
 } from './bgm';
+import { SONGS, parseChord, parseMelody } from './songs';
 
 describe('audio gain', () => {
   it('seGain = master × se（0–1 にクランプ）', () => {
@@ -72,5 +74,37 @@ describe('景気ムード連動', () => {
   it('applyMoodToNote は normal/bright のとき音を変えない', () => {
     expect(applyMoodToNote(4, 'normal')).toBe(4);
     expect(applyMoodToNote(9, 'bright')).toBe(9);
+  });
+});
+
+describe('曲のデータ', () => {
+  it('どの曲も 4 段 × 32 ステップで、コードは 1 段 4 つ', () => {
+    for (const s of Object.values(SONGS)) {
+      for (const m of s.melody) expect(m.trim().split(/\s+/)).toHaveLength(32);
+      for (const c of s.chords) {
+        const l = c.split(' ').map(parseChord);
+        expect(l).toHaveLength(4);
+        for (const x of l) expect(x.notes.every(Number.isFinite)).toBe(true);
+      }
+      for (const m of s.melody)
+        for (const n of parseMelody(m)) expect(n.semi).not.toBeNaN();
+    }
+  });
+  it('のばしと臨時記号を読める', () => {
+    expect(parseMelody("1 - 3b' . 7,")).toEqual([
+      { step: 0, len: 2, semi: 0 },
+      { step: 2, len: 1, semi: 15 },
+      { step: 4, len: 1, semi: -1 },
+    ]);
+    expect(parseChord('bII').notes).toEqual([1, 5, 8]);
+    expect(parseChord('vi').notes).toEqual([9, 12, 16]);
+  });
+  it('場面に合わせて曲を選ぶ', () => {
+    const s = { started: true, phase: 'roll', turn: 1, akajin: null } as const;
+    expect(songFor({ ...s, started: false })).toBe('title');
+    expect(songFor(s)).toBe('spring');
+    expect(songFor({ ...s, turn: 10 })).toBe('winter');
+    expect(songFor({ ...s, phase: 'settlement' })).toBe('settle');
+    expect(songFor({ ...s, phase: 'gameover' })).toBe('result');
   });
 });

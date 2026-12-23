@@ -1,382 +1,191 @@
-import { useState } from 'react';
-import { Mascot } from '@/components/Mascot';
-import { CITY_TYPE_LABEL, CITY_TYPE_CSS } from '@/game/theme';
-import { CITY_TYPE_INFO } from '@/game/cityType';
-import type { CityType } from '@/game/types';
-import { PERSONA_NAMES, CPU_STYLE_ORDER } from '@/game/cpuPersona';
+import { useState, type ReactNode } from 'react';
+import {
+  CREDIT_MARKUP,
+  formatMan,
+  SETTLEMENT_MONTHS,
+  victoryAssetsOf,
+} from '@/store/gameStore';
+import { LOAN_RATE } from '@/game/finance';
+import { BIG_AFTER } from '@/game/akajin';
+import { HAND_MAX } from '@/game/handCards';
+import { Backdrop, Win, Z } from './Window';
 
-/**
- * 遊び方ガイド（チュートリアル）。
- * タイトル画面や設定から開ける、ページ送り式のルール・操作説明モーダル。
- * 初回プレイ時は自動表示される（localStorage で既読を管理）。
- */
+const pct = (r: number) => `${Math.round(r * 100)}%`;
 
-const LEGEND_ORDER: CityType[] = ['urban', 'agriculture', 'rural'];
+const Dot = ({ c, children }: { c: string; children: ReactNode }) => (
+  <span
+    className="mr-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-sm text-white shadow"
+    style={{ backgroundColor: c }}
+  >
+    {children}
+  </span>
+);
 
-type Page = {
-  icon: string;
-  title: string;
-  body: React.ReactNode;
-};
-
-const PAGES: Page[] = [
+const PAGES: { title: string; img?: string; body: ReactNode[] }[] = [
   {
-    icon: '🎯',
-    title: 'ゲームの目的',
-    body: (
-      <>
-        あなたは中小企業の社長。目的地を目指して日本中を駆け、
-        出店と取引で会社を大きくし、資産日本一を目指すボードゲームです。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            🏆 <span className="font-bold text-finance-gold">総資産1億円</span>{' '}
-            に最初に到達すれば即勝利
-          </li>
-          <li>
-            ⏳ <span className="font-bold">設定したターン数（20/30/40）</span>
-            の終了時に総資産トップでも勝利
-          </li>
-          <li>
-            🤖 あなた ＋ ライバル社長（セットアップで選んだ人数）で競います
-          </li>
-        </ul>
-      </>
-    ),
+    title: 'めざせ、日本一の社長！',
+    img: '/img/navi_happy.webp',
+    body: [
+      '列車で日本をまわり、駅に店を出して会社を大きくします。',
+      '店と店を「取引線」でつなぐと、3か月ごとの締め日にお金が流れこみます。',
+      '決めた年数が終わったとき、総資産が一番多い社長の勝ち。',
+      `3年なら${formatMan(victoryAssetsOf(36))}、5年なら${formatMan(victoryAssetsOf(60))}に届いた社長が、その場で勝ちます。`,
+      '1回の番が1か月。4月に始まり、3月の終わりに決算があります。',
+    ],
   },
   {
-    icon: '🎲',
-    title: 'サイコロを振って移動',
-    body: (
-      <>
-        自分の番が来たら
-        <span className="font-bold text-finance-gold">「サイコロをふる」</span>
-        。出た目の数だけ、1マスずつ隣の駅へ進みます。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>👆 隣の駅をクリックで1マス移動</li>
-          <li>
-            🚄 <span className="font-bold text-finance-gold">おまかせ</span>
-            ：タップで1マス自動移動、長押しで早送り連続移動
-          </li>
-          <li>↩ 1マス戻る：進みすぎてもそのターン内なら戻せます</li>
-          <li>
-            ✨ ハイライトをONにすると到達できるマスが光り、クリックで一気に
-            そこまで進めます
-          </li>
-          <li>🖱️ マップはドラッグで移動、ホイールでズーム</li>
-          <li>🔍 駅をクリックすると、その都市の情報が見られます</li>
-        </ul>
-      </>
-    ),
+    title: 'うごかしかた',
+    body: [
+      '矢印キー（ゲームパッドは十字ボタン）で、進みたい方向の線路へ1マスずつ進みます。',
+      'Enter：決定。移動中は目的地へ1マス、押しっぱなしで走り続けます。',
+      'ライバルの番は、Enterか「自分の番へ」で飛ばせます。',
+      'Esc：もどる。移動中は1マスもどります。',
+      'M：マップ。矢印で動かし、Enterで駅の情報を見られます。',
+      'マウスやタッチなら、矢印や光っているマスを押すだけで進めます。',
+    ],
   },
   {
-    icon: '🚩',
-    title: '目的地レース',
-    body: (
-      <>
-        マップには常に
-        <span className="font-bold text-finance-gold">🎯 目的地</span>
-        が1つ示されています。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            🥇 <span className="font-bold">一番乗り</span>
-            したプレイヤーは到着ボーナスを獲得（終盤ほど高額）
-          </li>
-          <li>🔄 誰かが到着すると、次の目的地が抽選されます</li>
-          <li>
-            💸 みんなが同じ道を通るので、道中の他社拠点では
-            <span className="font-bold text-market-red">取引額の支払い</span>
-            が発生しがち。逆に自分の拠点を置けば稼げます
-          </li>
-        </ul>
-      </>
-    ),
+    title: '目的地に一番乗り',
+    body: [
+      '赤い光の柱が目的地。ちょうどの目で止まると、到着ボーナスがもらえます。',
+      'だれかが着くと、次の目的地が決まります。',
+      'このとき、目的地から一番遠い社長にアカジンがとりつきます。',
+    ],
   },
   {
-    icon: '🤖',
-    title: 'ライバル社長たち',
-    body: (
+    title: 'マスの種類',
+    body: [
       <>
-        セットアップで選んだ人数のライバル社長が、それぞれの経営スタイルで挑んできます。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            🔥 <span className="font-bold">{PERSONA_NAMES.aggressive}</span>
-            ：攻撃型。現金バッファを薄くしてでも強化・M&A・借入に踏み込む
-          </li>
-          <li>
-            🛡️ <span className="font-bold">{PERSONA_NAMES.defensive}</span>
-            ：守備型。現金を厚く残し、自己資本比率を重視。借入は好まない
-          </li>
-          <li>
-            ⚖️ <span className="font-bold">{PERSONA_NAMES.balanced}</span>
-            ：中庸。攻めと守りのバランスを取って経営する
-          </li>
-        </ul>
-        <p className="mt-3 text-[12px] text-smoke-gray">
-          登場順：{CPU_STYLE_ORDER.map((s) => PERSONA_NAMES[s]).join(' → ')}
-          。難易度が上がるほど、借入や投資判断も賢くなります。
-        </p>
-      </>
-    ),
+        <Dot c="#1d6fe0">＋</Dot>
+        プラスマス：お金をもらうか、取引線をのばす
+      </>,
+      <>
+        <Dot c="#d3222f">−</Dot>
+        マイナスマス：いま払うか、手形にして締め日に払う
+      </>,
+      <>
+        <Dot c="#f2b300">★</Dot>
+        カードマス：カードを1枚えらべる。手持ちは{HAND_MAX}枚まで
+      </>,
+      '駅：店を出したり、大きくしたりできる',
+    ],
   },
   {
-    icon: '🏪',
-    title: '出店して会社を育てる',
-    body: (
-      <>
-        止まった駅では、自分の番に拠点（店舗）の経営ができます。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            🏗️ <span className="font-bold">出店</span>：未出店の駅に拠点を構える
-          </li>
-          <li>
-            ⬆️ <span className="font-bold">強化</span>
-            ：自社の拠点を本社（Lv5）まで育てて収益UP
-          </li>
-          <li>
-            🌱 <span className="font-bold">地域育成</span>
-            ：費用を払って収益をさらにブースト
-          </li>
-          <li>
-            🏷️ <span className="font-bold">売却</span>
-            ：拠点は時価（投資額の7割 × 景気）で現金化できます。
-            出店は「現金をリスク資産に変える」投資です
-          </li>
-          <li>
-            💸 <span className="font-bold text-market-red">取引額</span>
-            ：他社の拠点に止まると仕入れ・利用代金を支払います
-          </li>
-        </ul>
-      </>
-    ),
+    title: '特別なマス',
+    img: '/img/ic_airport.webp',
+    body: [
+      '空港：お金を払って、ほかの空港へ飛べます。',
+      '温泉：お金をもらうか、用心棒をやといます。アカジンも追いはらえます。',
+      'カード売り場：カードを買ったり、売ったりできます。',
+      '大福引：1回は無料。お金やカードが当たります。',
+    ],
   },
   {
-    icon: '⛓️',
-    title: '取引信用と連鎖倒産',
-    body: (
-      <>
-        取引代金は商慣行どおり、半分が即金・残り半分が
-        <span className="font-bold">買掛金</span>
-        （掛け＝後払い）になります。ここが勝負の肝。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            📊 <span className="font-bold">自己資本比率・格付</span>
-            （AAA〜D）で会社の健全度が一目で分かります
-          </li>
-          <li>
-            💸 買掛金には毎ターン金利相当のコストがかかり、余剰現金からは
-            自動で繰上返済されます。現金が薄いほど掛けが膨らむ！
-          </li>
-          <li>
-            💥 <span className="font-bold text-market-red">連鎖倒産</span>
-            ：取引先が倒産すると売掛金が焦げ付き、あなたまで倒れることも
-          </li>
-          <li>🏆 ライバルが全社倒産すれば、生き残ったあなたの勝ち</li>
-        </ul>
-      </>
-    ),
+    title: 'カードで攻める、守る',
+    img: '/img/ic_card.webp',
+    body: [
+      'サイコロの前に、カードを1枚だけ使えます。',
+      'こうげき：相手を選んで、店を買い取る・線を切る・休みにするなど。',
+      'まもり：持っているだけで、攻撃を1回ふせぐか、そのまま返します。',
+      'ライバルもカードで攻めてきます。攻めた相手には、仕返しされるかも。',
+    ],
   },
   {
-    icon: '🏦',
-    title: '銀行借入で攻める',
-    body: (
-      <>
-        資金が足りないときは、下部アクションバーの
-        <span className="font-bold text-finance-gold">「🏦 銀行」</span>
-        から借入できます。レバレッジ経営の要ですが、諸刃の剣です。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            📊 借入限度額は
-            <span className="font-bold">自己資本比率・格付け</span>
-            （AAA〜D）で決まり、格付けが高いほど多く借りられます
-          </li>
-          <li>
-            🚫 格付け <span className="font-bold">BBB 未満</span>
-            の会社は新規借入ができません
-          </li>
-          <li>
-            💴 金利は毎ターン、格付け BBB 以上で
-            <span className="font-bold">4%</span>、BB 以下は
-            <span className="font-bold text-market-red">9%</span>
-            の高金利がかかります
-          </li>
-          <li>
-            ⚠️ 借入と買掛金が積み上がるほど倒産リスクが上がります。
-            攻めの投資資金として使いつつ、返済も忘れずに
-          </li>
-        </ul>
-      </>
-    ),
+    title: 'お邪魔なアカジン',
+    img: '/img/akajin.webp',
+    body: [
+      'とりつかれると、番の終わりごとにムダづかいやカードすてなどの悪さをします。',
+      'ほかの社長とすれちがえば、なすりつけられます。',
+      `${BIG_AFTER}回悪さをされると大アカジンに化けて、店を勝手に売ることも…。`,
+    ],
   },
   {
-    icon: '🚀',
-    title: '経営投資で差をつける',
-    body: (
-      <>
-        現金をためるだけでなく、会社そのものへ投資できます（地域金融機関の
-        経営支援SaaSが束ねる、補助金・マッチング・DX支援のイメージ）。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>
-            💻 <span className="font-bold">DX化</span>
-            ：投資すると全拠点の売上が永続UP（Lv3まで）
-          </li>
-          <li>
-            🔗 <span className="font-bold">経営支援SaaS</span>
-            （月額）：取引額+25%／買掛金利息を軽減／補助金UP
-          </li>
-          <li>
-            🎁 <span className="font-bold text-finance-gold">補助金</span>
-            ：DX投資・過疎地域への出店で投資額の一部が戻る
-          </li>
-        </ul>
-        <p className="mt-2 text-[12px] text-smoke-gray">
-          ※ 先行投資とSaaS固定費は資金繰りを圧迫します。攻めすぎ注意。
-        </p>
-      </>
-    ),
+    title: '店を出して、かせぐ',
+    body: [
+      'だれの店もない駅では、店を出せます。同じ駅にまた止まれば、大きくできます。',
+      `店の売上は、3月の決算で${SETTLEMENT_MONTHS}か月分がまとめて入ります。`,
+      'ほかの社長があなたの駅に止まると、取引額が入ります。',
+      'お金に余裕があれば、ライバルの店を買収することもできます。',
+    ],
   },
   {
-    icon: '🎨',
-    title: 'マスの色＝売上効果',
-    body: (
-      <>
-        駅の色は都市タイプを表し、拠点の
-        <span className="font-bold">毎ターン売上</span>に影響します。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          {LEGEND_ORDER.map((type) => {
-            const info = CITY_TYPE_INFO[type];
-            const pct = Math.round((info.revenueMult - 1) * 100);
-            const tag = pct === 0 ? '±0%' : `${pct > 0 ? '+' : ''}${pct}%`;
-            const color = pct > 0 ? '#5fd97a' : pct < 0 ? '#ff5d7a' : '#9aa0c8';
-            return (
-              <li key={type} className="flex items-center gap-2">
-                <span
-                  className="inline-block h-3 w-3 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor: CITY_TYPE_CSS[type],
-                    boxShadow: `0 0 6px ${CITY_TYPE_CSS[type]}99`,
-                  }}
-                />
-                <span className="font-bold">{CITY_TYPE_LABEL[type]}</span>
-                <span className="font-data" style={{ color }}>
-                  売上 {tag}
-                </span>
-                {info.buildMult < 1 && (
-                  <span className="font-data text-candy-teal">出店費安</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </>
-    ),
+    title: '締め日は、決済ドミノ',
+    img: '/img/ic_link.webp',
+    body: [
+      '自分の店がある駅か、プラスマスで、取引線を1本のばせます。ほかの社長の店ともつなげます。',
+      '6・9・12・3月の終わりが締め日。つながった線をお金が次々に流れ、線と会社が多いほど倍率が上がります。',
+      '金色の線＝掛け。先に仕入れ代を払い、あとで大きく返ってきます。',
+      '青い点線＝現金。入金は小さめですが、損はしません。',
+      '種類のちがう街を結ぶと「産地直送」で40%増えます。',
+    ],
   },
   {
-    icon: '🃏',
-    title: 'イベントと景気',
-    body: (
-      <>
-        移動先ではハプニングやチャンスが待っています。
-        <ul className="mt-3 flex flex-col gap-1.5 text-left">
-          <li>🃏 到着時に確率でイベントカードを引きます（効果は資産に比例）</li>
-          <li>
-            📈 景気（不況↔好況）は売上と
-            <span className="font-bold">拠点の時価</span>
-            の両方に影響。不況で安く買い、好況で売り抜けるのも戦略
-          </li>
-          <li>💾 進行は自動セーブ。「つづきから」で再開できます</li>
-        </ul>
-        <p className="mt-3 font-bold text-finance-gold">
-          さあ、資産日本一を目指しましょう！
-        </p>
-      </>
-    ),
+    title: '倒産も、線をつたわる',
+    img: '/img/navi_sad.webp',
+    body: [
+      `ほかの社長の駅では、現金で払うか、掛けにして締め日に${pct(CREDIT_MARKUP - 1)}多く払うかを選べます。`,
+      '締め日に払えないと倒産。掛けの線でつながった会社も損をかぶり、つづけて倒れることがあります。',
+      '左上の「締め日」で、払う額と入る額をいつでも確かめられます。',
+      '危ない相手の線は、会社情報から切れます。締め月には、助けることもできます。',
+      `1回目の倒産なら再出発できます。2回目で脱落です。銀行の利息は締め日ごとに${pct(LOAN_RATE)}。`,
+    ],
   },
 ];
 
+/** 遊び方ガイド。はじめて遊ぶ人には、場面ごとの Tip が 1 つずつ教える。 */
 export function HowToPlay({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState(0);
-  const last = PAGES.length - 1;
   const p = PAGES[page];
-
+  const last = page === PAGES.length - 1;
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-midnight-navy/85 backdrop-blur-sm">
-      <div className="flex w-[460px] max-w-[92vw] flex-col rounded-pop border-4 border-candy-teal bg-blueberry-700 p-6 shadow-pop-lg">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-lg text-candy-teal">📖 遊び方</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="rounded-full bg-blueberry-600 px-2.5 py-1 text-smoke-gray transition hover:text-off-white active:translate-y-0.5"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="flex flex-col items-center rounded-pop bg-blueberry-600 px-5 py-6 text-center">
-          {page === 0 ? (
-            <Mascot size={72} className="animate-bob" />
-          ) : (
-            <div className="text-5xl">{p.icon}</div>
-          )}
-          <h3 className="mt-3 font-display text-xl text-off-white">
-            {p.title}
-          </h3>
-          <div className="mt-2 text-sm leading-relaxed text-off-white/90">
-            {p.body}
-          </div>
-        </div>
-
-        {/* ページインジケータ */}
-        <div className="mt-4 flex justify-center gap-2">
-          {PAGES.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`${i + 1}ページ目`}
-              onClick={() => setPage(i)}
-              className="h-2.5 w-2.5 rounded-full transition"
-              style={{
-                backgroundColor:
-                  i === page ? '#36d6c3' : 'rgba(255,255,255,0.2)',
-                transform: i === page ? 'scale(1.2)' : 'none',
-              }}
+    <Backdrop className="items-center z-[70] bg-[#0b1c4a]/50 backdrop-blur-[3px]">
+      <Win
+        z={Z.guide}
+        onCancel={onClose}
+        title={
+          <span className="text-lg">
+            遊び方 {page + 1}/{PAGES.length}
+          </span>
+        }
+        className="max-h-full w-full max-w-[520px] animate-pop-in"
+        bodyClass="p-4"
+      >
+        <div className="min-h-[270px]">
+          <div className="mb-2 flex items-center gap-3">
+            <img
+              src={p.img ?? '/img/navi_normal.webp'}
+              alt=""
+              className="h-20 w-20 object-contain"
             />
-          ))}
+            <h3 className="font-display text-xl sm:text-2xl">{p.title}</h3>
+          </div>
+          <ul className="flex flex-col gap-1.5 text-[15px] leading-relaxed">
+            {p.body.map((b, i) => (
+              <li key={i} className="rounded-lg bg-white/80 px-3 py-1.5">
+                {b}
+              </li>
+            ))}
+          </ul>
         </div>
-
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
+            className="btn"
             disabled={page === 0}
-            onClick={() => setPage((n) => Math.max(0, n - 1))}
-            className={
-              page === 0
-                ? 'cursor-not-allowed rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-smoke-gray opacity-40'
-                : 'rounded-pop bg-blueberry-600 px-4 py-2 text-sm font-bold text-off-white shadow-pop transition hover:brightness-110 active:translate-y-0.5'
-            }
+            onClick={() => setPage(page - 1)}
           >
-            ◀ 戻る
+            ◀ 前へ
           </button>
-          {page < last ? (
-            <button
-              type="button"
-              onClick={() => setPage((n) => Math.min(last, n + 1))}
-              className="flex-1 rounded-pop bg-candy-teal px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5"
-            >
-              次へ ▶
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-pop bg-finance-gold px-4 py-2 text-sm font-bold text-midnight-navy shadow-pop transition hover:brightness-110 active:translate-y-0.5"
-            >
-              🎮 はじめる！
-            </button>
-          )}
+          <button
+            type="button"
+            data-first
+            className="btn btn-gold flex-1"
+            onClick={() => (last ? onClose() : setPage(page + 1))}
+          >
+            {last ? 'はじめよう！' : '次へ ▶'}
+          </button>
         </div>
-      </div>
-    </div>
+      </Win>
+    </Backdrop>
   );
 }

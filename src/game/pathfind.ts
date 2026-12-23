@@ -1,7 +1,7 @@
 import { ROUTES } from './mapData';
 
 /**
- * 路線グラフ上の移動計算。桃鉄式に「出目ちょうどの歩数」で到達できる
+ * 路線グラフ上の移動計算。「出目ちょうどの歩数」で到達できる
  * 都市を列挙する（来た道への即時引き返しは禁止）。
  */
 
@@ -58,25 +58,31 @@ export function reachableDestinations(
   steps: number,
   cameFrom: string | null = null,
 ): MoveOption[] {
+  // 「今いるマス × 直前のマス」を状態にして 1 歩ずつ広げる。状態数は線路の
+  // 2 倍で頭打ちなので、サイコロ 4 個（最大 24 歩）でも重くならない。
+  type State = { node: string; prev: string | null; parent: State | null };
+  let frontier: State[] = [{ node: start, prev: cameFrom, parent: null }];
+  for (let i = 0; i < steps; i++) {
+    const next = new Map<string, State>();
+    for (const st of frontier) {
+      for (const nb of neighborsOf(st.node)) {
+        if (!canStep(st.node, nb, st.prev)) continue;
+        const key = `${nb}|${st.node}`;
+        if (!next.has(key))
+          next.set(key, { node: nb, prev: st.node, parent: st });
+      }
+    }
+    frontier = [...next.values()];
+  }
+
   const found = new Map<string, string[]>();
-
-  const walk = (
-    node: string,
-    prev: string | null,
-    remaining: number,
-    path: string[],
-  ) => {
-    if (remaining === 0) {
-      if (node !== start && !found.has(node)) found.set(node, path);
-      return;
-    }
-    for (const next of neighborsOf(node)) {
-      if (!canStep(node, next, prev)) continue;
-      walk(next, node, remaining - 1, [...path, next]);
-    }
-  };
-
-  walk(start, cameFrom, steps, [start]);
+  for (const st of frontier) {
+    if (st.node === start || found.has(st.node)) continue;
+    const path: string[] = [];
+    for (let cur: State | null = st; cur; cur = cur.parent)
+      path.unshift(cur.node);
+    found.set(st.node, path);
+  }
   return [...found.entries()].map(([dest, path]) => ({ dest, path }));
 }
 
@@ -139,21 +145,24 @@ export function nextStepToward(
  */
 export function graphDistance(from: string, to: string): number {
   if (from === to) return 0;
-  const seen = new Set<string>([from]);
-  let frontier = [from];
-  let dist = 0;
-  while (frontier.length > 0) {
-    dist++;
-    const next: string[] = [];
-    for (const node of frontier) {
-      for (const nb of ADJ[node] ?? []) {
-        if (seen.has(nb)) continue;
-        if (nb === to) return dist;
-        seen.add(nb);
-        next.push(nb);
-      }
+  return distancesFrom(to).get(from) ?? Infinity;
+}
+
+/** 盤面は不変なので、起点ごとの距離表を使い回す。 */
+const distCache = new Map<string, Map<string, number>>();
+function distancesFrom(origin: string): Map<string, number> {
+  const hit = distCache.get(origin);
+  if (hit) return hit;
+  const dist = new Map<string, number>([[origin, 0]]);
+  const queue = [origin];
+  for (let i = 0; i < queue.length; i++) {
+    const d = dist.get(queue[i])!;
+    for (const nb of neighborsOf(queue[i])) {
+      if (dist.has(nb)) continue;
+      dist.set(nb, d + 1);
+      queue.push(nb);
     }
-    frontier = next;
   }
-  return Infinity;
+  distCache.set(origin, dist);
+  return dist;
 }

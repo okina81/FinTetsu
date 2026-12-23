@@ -12,7 +12,7 @@ import type { CityType } from './types';
  *   - cashPct     : 純資産に比例した現金増減（clamp あり・gameStore で解決）
  *   - economy     : 景気レベルを増減（クランプ）
  *   - cityDevelop : 指定産業タイプの都市の地域育成段数を増減（収益に波及）
- *   - debtRelief  : 引いたプレイヤーの買掛金を圧縮（リスケ・債権放棄）
+ *   - debtRelief  : 引いたプレイヤーの買掛金を ratio 倍にする（リスケ・債権放棄）
  */
 
 export type EventCategory = 'chance' | 'happening' | 'regional';
@@ -168,7 +168,7 @@ export const EVENT_DECK: EventCard[] = [
     category: 'chance',
     title: '地元テレビで紹介される',
     description: 'メディア露出で信用向上。取引先と交渉（買掛金を30%圧縮）',
-    effect: { kind: 'debtRelief', ratio: 0.3 },
+    effect: { kind: 'debtRelief', ratio: 0.7 },
   },
   // 💀 ハプニング（追加）
   {
@@ -224,6 +224,6 @@ export const EVENT_DECK: EventCard[] = [
 ];
 
 /** デッキからランダムに 1 枚引く。 */
-export function drawEventCard(): EventCard {
-  return EVENT_DECK[Math.floor(Math.random() * EVENT_DECK.length)];
+export function drawEventCard(rand: number): EventCard {
+  return EVENT_DECK[Math.floor(rand * EVENT_DECK.length)];
 }

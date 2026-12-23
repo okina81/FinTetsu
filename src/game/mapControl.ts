@@ -1,12 +1,16 @@
 /**
- * React の UI ボタンから Phaser のカメラを操作するための小さなコマンドバス。
- * GameScene が購読し、App の MapControls が送信する。
+ * React の UI から 3D 盤面のカメラを操作する小さなコマンドバス。
+ * World が購読し、HUD や入力処理が送信する。
  */
-
 export type MapCommand =
   | { type: 'zoom'; delta: 1 | -1 }
+  | { type: 'pan'; dx: number; dy: number }
+  /** 都市を ms ミリ秒だけ映して、手番の列車に戻る。 */
+  | { type: 'peek'; cityId: string; ms: number }
   | { type: 'centerCity'; cityId: string }
-  | { type: 'centerPlayer' };
+  | { type: 'centerPlayer' }
+  /** 画面中央に近い駅の情報を開く。 */
+  | { type: 'inspectCenter' };
 
 type Listener = (cmd: MapCommand) => void;
 
@@ -18,5 +22,7 @@ export function sendMapCommand(cmd: MapCommand): void {
 
 export function onMapCommand(fn: Listener): () => void {
   listeners.add(fn);
-  return () => listeners.delete(fn);
+  return () => {
+    listeners.delete(fn);
+  };
 }
