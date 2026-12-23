@@ -41,19 +41,21 @@ export class Assets {
   private readonly gloss = enrich(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.22,
-      metalness: 0.45,
-      envMapIntensity: 1.6,
+      roughness: 0.2,
+      metalness: 0.62,
     }),
   );
   private readonly glow = enrich(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.25,
-      envMapIntensity: 1.4,
     }),
     { glow: true },
   );
+  /** 映り込みを強めた材質と、昼の強さ。 */
+  private readonly shiny: [THREE.MeshStandardMaterial, number][] = [];
+  private env: THREE.Texture | null = null;
+  private dim = 1;
   private readonly tinted = new Map<string, THREE.MeshStandardMaterial>();
 
   static async load(): Promise<Assets> {
@@ -84,17 +86,45 @@ export class Assets {
     const key = `${slot}:${color ?? '#ffffff'}`;
     let m = this.tinted.get(key);
     if (!m) {
+      const team = slot === 'Team';
+      const look = {
+        vertexColors: true,
+        roughness: team ? 0.34 : 0.45,
+        color: color ?? '#ffffff',
+      };
+      // 会社の色は、つやのある塗装に見せる
       m = enrich(
-        new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: slot === 'Team' ? 0.28 : 0.45,
-          envMapIntensity: slot === 'Team' ? 1.3 : 0.8,
-          color: color ?? '#ffffff',
-        }),
+        team
+          ? new THREE.MeshPhysicalMaterial({
+              ...look,
+              clearcoat: 0.8,
+              clearcoatRoughness: 0.12,
+            })
+          : new THREE.MeshStandardMaterial(look),
       );
+      if (team) this.polish(m, 0.26);
       this.tinted.set(key, m);
     }
     return m;
+  }
+
+  private polish(m: THREE.MeshStandardMaterial, k: number): void {
+    m.envMap = this.env;
+    m.envMapIntensity = k * this.dim;
+    this.shiny.push([m, k]);
+  }
+
+  /** 金属・ガラス・塗装に、まわりの景色を映す。 */
+  reflect(env: THREE.Texture): void {
+    this.env = env;
+    this.polish(this.gloss, 0.95);
+    this.polish(this.glow, 0.6);
+  }
+
+  /** 夜は映り込みを弱める。 */
+  setNight(night: number): void {
+    this.dim = 1 - night * 0.68;
+    for (const [m, k] of this.shiny) m.envMapIntensity = k * this.dim;
   }
 
   private partsOf(name: string) {

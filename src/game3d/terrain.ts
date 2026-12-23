@@ -9,6 +9,8 @@ import { planSquares, type Nook } from './squarePlan';
 import { Squares } from './squares';
 import { env, enrich, NOISE } from './shading';
 
+type City = (typeof CITIES)[number];
+
 export const STATION_COLOR = {
   urban: '#7fc4f5',
   agriculture: '#a5dc7a',
@@ -116,6 +118,8 @@ export class Terrain {
   private readonly lots: Nook[] = [];
   /** 数の少ない小物。マスの建物といっしょに一括で描く。 */
   private readonly few: BatchItem[] = [];
+  /** 駅・家・ビル。区画ごとに 1 つの形へまとめて描く。 */
+  private readonly town: BatchItem[] = [];
 
   constructor(private readonly assets: Assets) {
     this.ground.width = W;
@@ -358,13 +362,21 @@ export class Terrain {
     this.group.add(this.assets.instanced('track', tracks, { cast: false }));
     this.group.add(this.assets.instanced('pier', piers, { cast: false }));
 
-    this.group.add(
-      this.assets.instanced(
-        'station',
-        CITIES.map((c) => place(c.x * UNIT, 0, c.y * UNIT)),
-        { colors: CITIES.map((c) => STATION_COLOR[c.type]) },
-      ),
-    );
+    // 駅舎は土地がらで 4 種類：大都市・街・農村・山里
+    const kinds = {
+      station_grand: (c: City) => c.type === 'urban' && c.population > 75,
+      station_urban: (c: City) => c.type === 'urban' && c.population <= 75,
+      station_farm: (c: City) => c.type === 'agriculture',
+      station_rural: (c: City) => c.type === 'rural',
+    };
+    for (const c of CITIES) {
+      const kind = Object.entries(kinds).find(([, is]) => is(c))!;
+      this.town.push({
+        name: kind[0],
+        m: place(c.x * UNIT, 0, c.y * UNIT),
+        color: STATION_COLOR[c.type],
+      });
+    }
   }
 
   // ------------------------------------------------------------ 景色
@@ -446,10 +458,12 @@ export class Terrain {
         const name = big
           ? rich && h < 0.4
             ? 'bldg_c'
-            : h < 0.7
+            : h < 0.62
               ? 'bldg_b'
-              : 'bldg_a'
-          : `house_${'abc'[Math.floor(h * 3)]}`;
+              : h < 0.82
+                ? 'bldg_a'
+                : 'bldg_d'
+          : `house_${'abcd'[Math.floor(h * 4)]}`;
         at(name, c, r, 0, big ? 0.72 + h * 0.25 : 0.8);
         built.push([c, r]);
         n++;
@@ -529,7 +543,9 @@ export class Terrain {
       }
     const hue = ['#ff6f91', '#ffd23a', '#a77bff', '#ff8a3a'];
     for (const [name, ms] of this.spots)
-      if (ms.length <= FEW && name !== 'parasol' && name !== 'flowers')
+      if (/^(house|bldg|lamp)_/.test(name))
+        this.town.push(...ms.map((m) => ({ name, m })));
+      else if (ms.length <= FEW && name !== 'parasol' && name !== 'flowers')
         this.few.push(...ms.map((m) => ({ name, m })));
       else
         this.group.add(
@@ -541,6 +557,7 @@ export class Terrain {
                 : undefined,
           }),
         );
+    this.group.add(this.assets.baked(this.town));
   }
 
   /** 線路・マス・駅の施設にかかるか。 */
