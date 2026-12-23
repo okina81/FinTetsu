@@ -3,6 +3,16 @@ import { useGameStore, type GameStore } from '@/store/gameStore';
 import { sfx, unlockAudio } from '@/audio/sfx';
 import { startBgm, stopBgm } from '@/audio/bgm';
 
+const SQUARE_SOUND = {
+  plus: sfx.plus,
+  minus: sfx.minus,
+  card: sfx.card,
+  airport: sfx.whistle,
+  spa: sfx.reveal,
+  shop: sfx.card,
+  lottery: sfx.reveal,
+} as const;
+
 /**
  * ゲーム状態の遷移を購読して効果音を鳴らし、初回操作で BGM を開始する。
  * ブラウザの自動再生制限に従い、AudioContext は最初のユーザー操作で起動する。
@@ -24,13 +34,46 @@ export function useAudio(): void {
       if (prev.phase !== next.phase) {
         if (next.phase === 'event' && next.activeCard) {
           sfx.event(next.activeCard.category);
+        } else if (next.phase === 'square' && next.square) {
+          SQUARE_SOUND[next.square.kind]();
+        } else if (next.phase === 'arrival') {
+          sfx.goal();
+        } else if (next.phase === 'mischief') {
+          sfx.akajin();
+        } else if (next.phase === 'settlement') {
+          sfx.paper();
+        } else if (next.phase === 'sos') {
+          sfx.alarm();
+        } else if (prev.phase === 'pay') {
+          sfx.fee();
         } else if (prev.phase === 'move' && next.phase === 'action') {
-          if (next.message.includes('取引')) sfx.fee();
-          else sfx.arrive();
+          sfx.arrive();
         } else if (next.phase === 'gameover') {
           sfx.win();
         }
       }
+
+      if (next.duel && next.duel !== prev.duel) sfx.duel(next.duel.outcome);
+      if (
+        next.square?.kind === 'lottery' &&
+        next.square.prize &&
+        prev.square?.kind === 'lottery' &&
+        !prev.square.prize
+      )
+        sfx[next.square.prize.rank <= 3 ? 'goal' : 'plus']();
+
+      if (next.lines.length > prev.lines.length && prev.phase === 'link')
+        sfx.link();
+
+      const me = next.players[next.currentPlayerIndex];
+      if (
+        next.phase === 'roll' &&
+        me &&
+        !me.isCpu &&
+        (prev.phase !== 'roll' ||
+          prev.currentPlayerIndex !== next.currentPlayerIndex)
+      )
+        sfx.whistle();
 
       // 支店の設立／強化／育成（レベル和の増加）
       if (levelSig(next) > levelSig(prev)) sfx.build();

@@ -16,8 +16,13 @@ function makePlayer(overrides: Partial<Player> & { id: string }): Player {
     cash: 0,
     debt: 0,
     bankrupt: false,
+    revived: false,
+    insured: false,
+    boosted: false,
     dx: 0,
     saas: false,
+    cards: [],
+    skip: 0,
     ...overrides,
   };
 }
@@ -26,7 +31,7 @@ const baseConfig: GameConfig = {
   playerName: 'あなた',
   cpuCount: 3,
   difficulty: 'normal',
-  maxTurn: 30,
+  maxTurn: 36,
 };
 
 function makeSnapshot(overrides: Partial<GameSnapshot> = {}): GameSnapshot {
@@ -39,6 +44,7 @@ function makeSnapshot(overrides: Partial<GameSnapshot> = {}): GameSnapshot {
     players,
     branches: {},
     log: [],
+    dominoLog: [],
     config: baseConfig,
     winnerId: null,
     totalAssets: {},
@@ -99,10 +105,10 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('win-10');
   });
 
-  it('総資産1億円勝利ログで rich-tycoon が解除される', () => {
+  it('総資産1億円以上での勝利で rich-tycoon が解除される', () => {
     const snap = makeSnapshot({
       winnerId: 'p1',
-      log: [log('あなた が総資産1億円を達成！', 'system')],
+      totalAssets: { p1: 100_000_000 },
     });
     const unlocked = evaluateAchievements(
       snap,
@@ -112,10 +118,10 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('rich-tycoon');
   });
 
-  it('総資産1億円勝利以外では rich-tycoon は解除されない', () => {
+  it('総資産が1億円に届かない勝利では rich-tycoon は解除されない', () => {
     const snap = makeSnapshot({
       winnerId: 'p1',
-      log: [log('ゲーム終了！ 勝者は あなた', 'system')],
+      totalAssets: { p1: 99_999_999 },
     });
     const unlocked = evaluateAchievements(
       snap,
@@ -204,11 +210,9 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('debt-free');
   });
 
-  it('借入ログがあると debt-free は解除されない（勝利時に完済していても）', () => {
-    const snap = makeSnapshot({
-      winnerId: 'p1',
-      log: [log('🏦 あなた は銀行から ¥100万 を借入', 'loan', 'p1')],
-    });
+  it('一度でも借りると debt-free は解除されない（勝利時に完済していても）', () => {
+    const snap = makeSnapshot({ winnerId: 'p1' });
+    snap.players = snap.players.map((p) => ({ ...p, borrowed: true }));
     const unlocked = evaluateAchievements(
       snap,
       { winsBefore: 0, hasBankruptedBefore: false },
@@ -237,21 +241,9 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).not.toContain('from-the-bottom');
   });
 
-  it('自分の買収ログが2件以上で ma-king が解除される', () => {
-    const snap = makeSnapshot({
-      log: [
-        log(
-          '🤝 あなた は 大阪 の イケイケ商事 の拠点を ¥500万 で買収！',
-          'trade',
-          'p1',
-        ),
-        log(
-          '🤝 あなた は 名古屋 の 堅実物産 の拠点を ¥300万 で買収！',
-          'trade',
-          'p1',
-        ),
-      ],
-    });
+  it('買収が2回以上で ma-king が解除される', () => {
+    const snap = makeSnapshot({});
+    snap.players = snap.players.map((p) => ({ ...p, acquired: 2 }));
     const unlocked = evaluateAchievements(
       snap,
       { winsBefore: 0, hasBankruptedBefore: false },
@@ -260,16 +252,9 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('ma-king');
   });
 
-  it('買収が1件だけでは ma-king は解除されない', () => {
-    const snap = makeSnapshot({
-      log: [
-        log(
-          '🤝 あなた は 大阪 の イケイケ商事 の拠点を ¥500万 で買収！',
-          'trade',
-          'p1',
-        ),
-      ],
-    });
+  it('買収が1回だけでは ma-king は解除されない', () => {
+    const snap = makeSnapshot({});
+    snap.players = snap.players.map((p) => ({ ...p, acquired: 1 }));
     const unlocked = evaluateAchievements(
       snap,
       { winsBefore: 0, hasBankruptedBefore: false },
@@ -339,5 +324,29 @@ describe('achievements: evaluateAchievements', () => {
     const ids = ACHIEVEMENTS.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('倍率・再建・日替わりの実績は、条件を満たした勝負だけで解除される', () => {
+    const run = (over: Partial<GameSnapshot>) =>
+      evaluateAchievements(
+        makeSnapshot({ winnerId: 'p1', ...over }),
+        { winsBefore: 0, hasBankruptedBefore: false },
+        new Set(),
+      );
+    const entry = (mult: number) => ({
+      turn: 3,
+      income: { p1: 1 },
+      paid: { p1: 0 },
+      mult: { p1: mult },
+      failed: [],
+    });
+    expect(run({ dominoLog: [entry(2.2)] })).toContain('domino-master');
+    expect(run({ dominoLog: [entry(2.1)] })).not.toContain('domino-master');
+    const revived = [makePlayer({ id: 'p1', revived: true })];
+    expect(run({ players: revived })).toContain('phoenix');
+    expect(run({})).not.toContain('phoenix');
+    expect(run({ config: { ...baseConfig, daily: '2026-12-24' } })).toContain(
+      'daily-winner',
+    );
   });
 });

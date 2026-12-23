@@ -4,12 +4,12 @@
  */
 
 const CONFETTI_COLORS = [
-  '#ffd44d',
-  '#ff6fae',
-  '#36d6c3',
-  '#9b6dff',
-  '#3dc6ff',
-  '#5fd97a',
+  '#ffc62b',
+  '#f0476a',
+  '#20b8a6',
+  '#8a63e8',
+  '#2f86f6',
+  '#2fb457',
 ];
 
 const PIECE_COUNT = 36;

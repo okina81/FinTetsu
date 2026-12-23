@@ -1,22 +1,25 @@
 # 🏪 FinTetsu（フィン鉄）
 
-> 中小企業の社長として日本全国に出店し、取引を広げて会社を育て、資産日本一を目指すボードゲーム型ブラウザゲーム。取引先の倒産で売掛金が焦げ付く「連鎖倒産」が勝負の肝。
+> 中小企業の社長として日本全国に出店し、資産日本一を目指すボードゲーム型ブラウザゲーム。
+> 店と店を「取引線」でつなぐと、締め日にお金がドミノのように流れこむ。倒産も、同じ線をつたわる。
+> ライバルとは、24 種のカードで攻めて、守って、はね返す。PC 向け。
 
-ゲームルールは `game-design-fintech-momotetsu.md`、技術・ビジュアル設計は
-`fintetsu-impl-design.md` を参照。
+ゲームルールは `docs/game-design-fintech-momotetsu.md`（いまの中核は 19〜20 章）、初期の技術設計は
+`docs/fintetsu-impl-design.md` を参照。
 
 ## 技術スタック
 
-| 層               | 技術                              |
-| ---------------- | --------------------------------- |
-| ビルド           | Vite                              |
-| UI               | React 18 + TypeScript             |
-| ゲームキャンバス | Phaser 3（WebGL / postFX グロウ） |
-| 状態管理         | Zustand（後続ステップ）           |
-| スタイリング     | Tailwind CSS                      |
+| 層           | 技術                           |
+| ------------ | ------------------------------ |
+| ビルド       | Vite                           |
+| UI           | React 18 + TypeScript          |
+| 3D 盤面      | Three.js（WebGL）              |
+| 3D モデル    | Blender（Python で生成 → GLB） |
+| 状態管理     | Zustand                        |
+| スタイリング | Tailwind CSS                   |
 
-React（DOM）が HUD・サイドパネル・モーダルを、Phaser（Canvas）がマップ描画・
-コマ移動・エフェクトを担う役割分担。
+React（DOM）が HUD・コマンド・演出ウィンドウを、Three.js（Canvas）が日本地図・
+列車・エフェクトを担う。どちらも同じ `gameStore` を購読し、互いを直接は呼ばない。
 
 ## セットアップ
 
@@ -30,8 +33,46 @@ npm run preview      # ビルド結果のプレビュー
 npm run typecheck    # tsc 型チェック
 npm run lint         # ESLint
 npm run format       # Prettier で整形（format:check で確認のみ）
-npm test             # Vitest（pathfind / gameStore のユニットテスト）
+npm test             # Vitest（ルールのテストと、CPU 対戦のシミュレーション）
 ```
+
+## 操作
+
+| 操作       | キーボード          | ゲームパッド        | マウス / タッチ             |
+| ---------- | ------------------- | ------------------- | --------------------------- |
+| 進む・選ぶ | 矢印 / WASD         | 十字 / 左スティック | 矢印や光るマスを押す        |
+| 決定       | Enter / Space / Z   | A                   | ボタンを押す                |
+| もどる     | Esc / X / Backspace | B                   | ✕ ボタン                    |
+| マップ     | M                   | Y                   | ドラッグ、ホイール / ピンチ |
+
+移動中は、決定で目的地へ 1 マス（押しっぱなしで連続）、もどるで 1 マス戻る。
+ライバルの番と締め日の演出は、決定で飛ばせる。設定に、揺れと点滅をへらす・文字を大きくするがある。
+
+## 盤面と 3D モデルの作り直し
+
+```bash
+# 駅・マス・線路 → src/game/boardData.ts
+node scripts/build-board.mjs
+
+# 3D モデル・立ち絵・アイコンをまとめて作り直す（Git Bash などで）
+# 引数は Blender の場所。PATH が通っていれば省略できる
+sh blender/build.sh "/c/Program Files/Blender Foundation/Blender 5.3/blender.exe"
+
+# アイコンを一部だけ描き直す（.blend を作り直したあとに）
+blender --background blender/fintetsu.blend --python blender/render_portraits.py -- 0/1 ic_link,ic_booster
+```
+
+| ファイル              | 中身                                          |
+| --------------------- | --------------------------------------------- |
+| `kit.py`              | 部品と材質、陰影の焼き込み                    |
+| `build_assets.py`     | 盤面・列車・店・駅。ほかのファイルも読み込む  |
+| `scenery.py`          | 街並み・名所・名物・乗り物・生き物            |
+| `people.py`           | 社長 4 人と案内役のふくろう駅長               |
+| `squares.py`          | マスの台・飾り・小物、特別なマスの建物        |
+| `icons.py`            | メニューとカードのアイコン                    |
+| `render_portraits.py` | 立ち絵とアイコンを `public/img/*.webp` に描画 |
+
+生成物はコミットしてあるので、遊ぶだけなら Blender は不要。
 
 ## 品質ゲート（CI）
 
@@ -57,42 +98,44 @@ npm test             # Vitest（pathfind / gameStore のユニットテスト）
 - [x] **Step 15** ゲームデザイン v0.5（目的地レース・掛け取引・時価評価・売却・20/30/40ターン制）
 - [x] **Step 16** 銀行借入システム・M&A・セーブ/ロード
 - [x] **Step 17** ゲームログ・生成BGM/SE
+- [x] **Step 19** 画と演出の強化 v0.7（立体の山と街並み・名所、昼夜と天気、
+      社長と案内役の立ち絵、目的地の抽選、花火、新聞風の決算、8 曲の音楽、画質設定）
+- [x] **Step 18** 3D 盤面・すごろくルール刷新 v0.6（Phaser → Three.js + Blender、
+      マス・手札・アカジン・決算、キーボード / ゲームパッド / タッチ操作）
+- [x] **Step 20** 決済ドミノ v0.8（取引線・締め日の倍率と連鎖倒産、支払いの選択、
+      倒産からの再建、1 年決戦、きょうの決戦、結果カード）
+- [x] **Step 21** カードの攻防 v0.9（307 マスの盤面、空港・温泉・カード売り場・大福引、
+      カード 24 種、物件を直接買う駅画面、PC 前提の操作）
 
 > **設計の方向転換：** 中核を「物件収集すごろく」から
 > **連鎖倒産（取引先倒産→売掛金焦げ付き）** へ作り直し（v0.2）、
 > 世界観を **「中小企業の社長」** に再構成（v0.3）、
 > **経営投資レイヤー（補助金・経営支援SaaS・DX化）** を追加（v0.4）、
 > **目的地レース・掛け取引・時価評価** で中核を発火させる全面リバランス（v0.5）。
-> 詳細は `docs/game-design-fintech-momotetsu.md` 13〜16章。
+> 詳細は `docs/game-design-fintech-momotetsu.md` 13〜20章。
 
 ## ディレクトリ構成
 
 ```
+blender/          3D モデルと立ち絵の生成スクリプト
+scripts/          盤面データの生成スクリプト
+public/models/    board.glb（生成物）
+public/img/       立ち絵（生成物）
 src/
-├── App.tsx                  メイン画面レイアウト（React シェル）
-├── main.tsx                 エントリポイント
-├── index.css                Tailwind + ベーススタイル
-├── components/
-│   └── PhaserContainer.tsx  Phaser キャンバスのホスト
-├── hooks/
-│   └── usePhaserGame.ts     Phaser.Game のマウント/破棄を管理
-└── game/
-    ├── createGame.ts        Phaser.Game 設定ファクトリ
-    ├── theme.ts             カラーパレット・フォント（単一の真実源）
-    ├── types.ts             ドメイン型（City / Route ほか）
-    ├── mapData.ts           都市ノード・路線データ
-    ├── scenes/
-    │   ├── BootScene.ts     初期化・アセット読み込み
-    │   └── GameScene.ts     メインゲームループ
-    └── layers/
-        └── MapLayer.ts      地図・路線・ノード描画 + ネオングロウ
+├── App.tsx       画面の組み立て
+├── components/   HUD・コマンド・演出・モーダル（Window.tsx が共通部品）
+├── input/        仮想ボタン入力（キーボード / パッド / タッチ共通）
+├── game3d/       Three.js の盤面（World / Terrain / Train / Assets）
+├── game/         ルールとデータ（盤面・暦・手札・カードの攻防・特別なマス・決済ドミノ・財務・CPU の考え方）
+├── store/        gameStore（進行）/ viewStore（表示）/ 設定 / 戦績
+├── hooks/        CPU 操作・音・戦績
+└── audio/        BGM・効果音（実行時に合成）
 ```
+
+開発時は `window.__gameStore`（状態）と `window.__FINTETSU__.debug()`
+（描画数・列車の位置）をコンソールから使える。
 
 ## デザイントークン
 
-カラーパレット・フォントは実装設計書 2-2 / 2-3 に準拠し、`src/game/theme.ts`
-（Phaser 用）と `tailwind.config.js`（React 用）で同期している。
-
-- ベース `#0a0e1a` / マップ地 `#1a2435`
-- 金融ゴールド `#f5c842` / 電信ブルー `#00b4d8` / 相場レッド `#ff4d6d`
-- フォント：Noto Serif JP（見出し）/ Noto Sans JP（本文）/ JetBrains Mono（数値）
+UI の色とフォントは `tailwind.config.js`、会社カラーと駅の色は
+`src/game/theme.ts`、3D モデルの色は `blender/build_assets.py` にある。

@@ -67,7 +67,7 @@ export function ResultChart({
   return (
     <svg
       viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-      className="w-full rounded-pop bg-blueberry-600/60"
+      className="w-full rounded-xl bg-white"
       role="img"
       aria-label="資産推移グラフ"
     >
@@ -79,7 +79,7 @@ export function ResultChart({
             x2={CHART_W - PAD_R}
             y1={yOf(v)}
             y2={yOf(v)}
-            stroke="rgba(255,255,255,0.12)"
+            stroke="#e3dcc6"
             strokeWidth={1}
           />
           <text
@@ -87,8 +87,7 @@ export function ResultChart({
             y={yOf(v) + 3}
             textAnchor="end"
             fontSize={8}
-            fill="#9aa0c8"
-            fontFamily="'JetBrains Mono', monospace"
+            fill="#5d678c"
           >
             {shortMan(v)}
           </text>
@@ -106,7 +105,7 @@ export function ResultChart({
             points={points}
             fill="none"
             stroke={p.color}
-            strokeWidth={2}
+            strokeWidth={2.5}
             strokeLinejoin="round"
             strokeLinecap="round"
           />

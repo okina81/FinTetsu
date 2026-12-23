@@ -2,25 +2,44 @@
  * ゲーム設計書 10-3 / 実装設計書 6 に基づくドメイン型。
  */
 
+import type { HandCardId } from './handCards';
+
 export type CityType =
   | 'urban' // 都市（旧: 工業・観光・金融を統合）
   | 'agriculture' // 農業地域
   | 'rural'; // 過疎地域
 
-/** ラベルの配置方向（密集都市の重なり回避用）。既定は below。 */
-export type LabelPos = 'below' | 'above' | 'left' | 'right';
+/** マスの種類。駅以外は止まると自動で効果が出て手番が終わる。 */
+export type SquareKind =
+  | 'plus'
+  | 'minus'
+  | 'card'
+  | 'airport'
+  | 'spa'
+  | 'shop'
+  | 'lottery';
+
+/** 盤面の 1 マス（駅を含む）。座標は格子（列・行）。 */
+export type BoardNode = {
+  id: string;
+  kind: SquareKind | 'station';
+  /** 特別なマスの名前（登別温泉など）。 */
+  name?: string;
+  col: number;
+  row: number;
+};
 
 export type City = {
   id: string;
   name: string;
   type: CityType;
-  /** マップ座標（Phaser ワールド座標） */
+  /** 格子座標（x=列, y=行） */
   x: number;
   y: number;
   population: number; // 10-100
   industryIndex: number; // 10-100
-  /** 都市名ラベルの配置（密集回避）。 */
-  labelPos?: LabelPos;
+  /** 名産（拠点の店名になる。例：札幌の「みそラーメン」）。 */
+  product: string;
   ownerId?: string | null;
   branchLevel?: 0 | 1 | 2 | 3 | 4 | 5;
 };
@@ -31,17 +50,36 @@ export type Route = {
   to: string;
 };
 
-export type BankType = 'regional' | 'mega' | 'net' | 'credit-union';
-
 /**
- * ターンのフェーズ。
- *   roll     : サイコロ待ち
- *   move     : 出目が確定し、1 マスずつ移動中（手動 / おまかせ / 1 マス戻る）
- *   event    : 到着時にイベントカードを引いた（カード演出中）
- *   action   : 到着後の行動（拠点出店・強化・ターン終了）
- *   gameover : ゲーム終了（結果表示）
+ * 手番のフェーズ。
+ *   roll       : サイコロ待ち（カードを 1 枚使える）
+ *   move       : 出目が確定し、1 マスずつ移動中
+ *   sos        : 締め月に取引先が危ないとき、助けるか切るかを選ぶ
+ *   square     : プラス / マイナス / カードマスの二択（選ぶと手番終了）
+ *   pay        : 他社の駅での支払い（いま現金 / あとで掛け）
+ *   link       : 取引線を張る相手を選ぶ
+ *   arrival    : 目的地に一番乗りした演出中
+ *   event      : 駅でイベントカードを引いた（カード演出中）
+ *   action     : 駅での行動（出店・強化・銀行など）
+ *   mischief   : アカジンの悪さの演出中（閉じると手番終了）
+ *   closing    : 締め日（3 か月ごと）の決済ドミノ
+ *   settlement : 3 月末の決算発表中
+ *   gameover   : ゲーム終了（結果表示）
  */
-export type GamePhase = 'roll' | 'move' | 'event' | 'action' | 'gameover';
+export type GamePhase =
+  | 'sos'
+  | 'roll'
+  | 'move'
+  | 'square'
+  | 'pay'
+  | 'link'
+  | 'arrival'
+  | 'event'
+  | 'action'
+  | 'mischief'
+  | 'closing'
+  | 'settlement'
+  | 'gameover';
 
 export type Player = {
   id: string;
@@ -54,29 +92,51 @@ export type Player = {
   position: string;
   cash: number;
   debt: number;
-  /** 倒産（デフォルト）済みか。連鎖倒産で脱落するとターンから外れる。 */
+  /** 脱落したか（2 度目の倒産）。ターンから外れる。 */
   bankrupt: boolean;
+  /** 1 度目の倒産から再建したか。もう 1 度倒れると脱落する。 */
+  revived: boolean;
+  /** 保険証券：次の締め日、取引先の倒産で損をしない。 */
+  insured: boolean;
+  /** 倍増伝票：次の締め日、線からの入金が 2 倍。 */
+  boosted: boolean;
   /** DX 化レベル（0〜3）。全拠点の売上に永続ブーストがかかる。 */
   dx: number;
-  /** 経営支援SaaS（ビジネスマッチング）に加入中か。毎ターン固定費。 */
+  /** 経営支援SaaS（ビジネスマッチング）に加入中か。締め日ごとに会費。 */
   saas: boolean;
+  /** 手持ちカード（最大 HAND_MAX 枚）。 */
+  cards: HandCardId[];
+  /** 休みになる残り手番数（運休カード）。 */
+  skip: number;
+  /** 一度でも銀行から借りたか / 店を買収した回数（実績の判定用）。 */
+  borrowed?: boolean;
+  acquired?: number;
+  /** 徐行：次のサイコロは 1〜3 しか出ない。 */
+  slow?: boolean;
+  /** カードで攻撃した回数 / 守った回数（実績の判定用）。 */
+  attacks?: number;
+  /** 最後に攻撃してきた社長（ライバルの仕返しに使う）。 */
+  grudge?: string;
+  blocks?: number;
 };
 
+/** 問屋。赤マスの手形の相手になる、ゲームの外の会社。 */
+export const WHOLESALER = 'wholesaler';
+
 /**
- * 企業間の取引信用（売掛金 / 買掛金）の 1 本。
- * supplier が buyer に商品・サービスを掛けで提供し、buyer がその代金 amount を
- * 後払いで負っている状態を表す有向エッジ（supplier の売掛金＝資産 /
- * buyer の買掛金＝負債）。これらのエッジの網が、そのまま「取引先の倒産で
- * 売掛金が焦げ付く」連鎖倒産の伝播経路になる。
+ * 掛け（あとで払う約束）の 1 本。dueTurn の締め日に、buyer が supplier へ
+ * 現金で払う。払えなければ buyer は倒産し、supplier は受け取れない。
  */
 export type TradeCredit = {
   id: string;
-  /** 売り手（代金を受け取る側＝売掛金＝資産を持つ）。 */
+  /** 売り手（代金を受け取る側＝売掛金を持つ）。問屋なら WHOLESALER。 */
   supplierId: string;
-  /** 買い手（代金を後払いで負う側＝買掛金＝負債を持つ）。 */
+  /** 買い手（代金をあとで払う側＝買掛金を持つ）。 */
   buyerId: string;
-  /** 売掛 / 買掛の金額（円）。 */
+  /** 金額（円）。 */
   amount: number;
+  /** 支払期日の締め日（ターン）。 */
+  dueTurn: number;
 };
 
 /** 都市に建つ支店。レベル 1〜5。 */
@@ -100,7 +160,9 @@ export type GameConfig = {
   /** CPU の難易度。 */
   difficulty: Difficulty;
   /** 最大ターン数（この経過で総資産一位が勝利）。 */
-  maxTurn: 20 | 30 | 40;
+  maxTurn: 12 | 36 | 60;
+  /** 「きょうの決戦」の日付（YYYY-MM-DD）。その日は全員が同じ条件になる。 */
+  daily?: string;
 };
 
 /** ゲームログ 1 件（画面の出来事ログ・履歴用）。 */

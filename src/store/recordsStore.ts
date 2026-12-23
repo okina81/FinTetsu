@@ -4,6 +4,8 @@ import type { Difficulty } from '@/game/types';
 import {
   ACHIEVEMENTS,
   evaluateAchievements,
+  wonByAssets,
+  wonByLastStanding,
   type GameSnapshot,
 } from '@/game/achievements';
 
@@ -20,6 +22,9 @@ const RECORDS_KEY = 'fintetsu:records:v1';
 /** 難易度別の勝利数。 */
 export type WinsByDifficulty = Record<Difficulty, number>;
 
+/** 「きょうの決戦」の成績。 */
+export type DailyResult = { rank: number; assets: number };
+
 /** 永続化される累計戦績。 */
 export type RecordsData = {
   /** 総プレイ回数（ゲーム終了を迎えた回数）。 */
@@ -34,7 +39,9 @@ export type RecordsData = {
   maxBranches: number;
   /** 自分が倒産した通算回数。 */
   bankruptCount: number;
-  /** 総資産1億円達成による勝利の回数。 */
+  /** 「きょうの決戦」の、日付ごとの最高の成績。 */
+  daily: Record<string, DailyResult>;
+  /** 総資産1億円以上での勝利の回数。 */
   richWinCount: number;
   /** 全社倒産（ライバル全滅）による勝利の回数。 */
   lastStandingWinCount: number;
@@ -55,6 +62,7 @@ const DEFAULT_RECORDS: RecordsData = {
   lastStandingWinCount: 0,
   unlockedAchievements: [],
   hasBankrupted: false,
+  daily: {},
 };
 
 function loadRecords(): RecordsData {
@@ -105,23 +113,20 @@ export const useRecordsStore = create<RecordsStore>((set, get) => ({
   recordGameEnd: (snapshot) => {
     const prev = get().records;
     const won = !!snapshot.winnerId && snapshot.winnerId === snapshot.selfId;
-    const self = snapshot.players.find((p) => p.id === snapshot.selfId);
-    const selfBankrupt = !!self?.bankrupt;
     const myBranchCount = Object.values(snapshot.branches).filter(
       (b) => b.ownerId === snapshot.selfId,
     ).length;
     const myAssets = snapshot.totalAssets[snapshot.selfId] ?? 0;
 
-    const wonByAssets =
-      won &&
-      snapshot.log.some(
-        (e) => e.category === 'system' && e.text.includes('総資産1億円'),
-      );
-    const wonByLastStanding =
-      won &&
-      snapshot.log.some(
-        (e) => e.category === 'system' && e.text.includes('全社倒産'),
-      );
+    // 倒産は、再建できた 1 回目も数える
+    const failures = snapshot.dominoLog.filter((d) =>
+      d.failed.includes(snapshot.selfId),
+    ).length;
+    const { daily } = snapshot.config;
+    const rank =
+      1 +
+      Object.values(snapshot.totalAssets).filter((v) => v > myAssets).length;
+    const best = daily ? prev.daily[daily] : undefined;
 
     // 実績判定は「このゲームより前」の累計を見るため、カウント前の prev を使う。
     const newlyUnlocked = evaluateAchievements(
@@ -143,12 +148,16 @@ export const useRecordsStore = create<RecordsStore>((set, get) => ({
       },
       maxAssets: Math.max(prev.maxAssets, myAssets),
       maxBranches: Math.max(prev.maxBranches, myBranchCount),
-      bankruptCount: prev.bankruptCount + (selfBankrupt ? 1 : 0),
-      richWinCount: prev.richWinCount + (wonByAssets ? 1 : 0),
+      bankruptCount: prev.bankruptCount + failures,
+      richWinCount: prev.richWinCount + (wonByAssets(snapshot) ? 1 : 0),
       lastStandingWinCount:
-        prev.lastStandingWinCount + (wonByLastStanding ? 1 : 0),
+        prev.lastStandingWinCount + (wonByLastStanding(snapshot) ? 1 : 0),
       unlockedAchievements: [...prev.unlockedAchievements, ...newlyUnlocked],
-      hasBankrupted: prev.hasBankrupted || selfBankrupt,
+      hasBankrupted: prev.hasBankrupted || failures > 0,
+      daily:
+        daily && (!best || myAssets > best.assets)
+          ? { ...prev.daily, [daily]: { rank, assets: myAssets } }
+          : prev.daily,
     };
 
     storage.setJSON(RECORDS_KEY, next);

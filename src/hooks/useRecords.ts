@@ -29,6 +29,7 @@ export function useRecords(): void {
           players: s.players,
           branches: s.branches,
           log: s.log,
+          dominoLog: s.dominoLog,
           config: s.config,
           winnerId: s.winnerId,
           totalAssets: Object.fromEntries(

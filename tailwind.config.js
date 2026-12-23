@@ -3,99 +3,79 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     screens: {
-      // 極小スマホ幅（〜400px）とそれ以上を区別するためのブレークポイントを追加
       xs: '400px',
       sm: '640px',
       md: '768px',
       lg: '1024px',
       xl: '1280px',
-      '2xl': '1536px',
+      short: { raw: '(max-height: 480px)' }, // スマホの横向き
     },
     extend: {
       colors: {
-        // ポップ・カートゥーン路線のカラーパレット
-        // 画面の地色は「ブルーベリー」の親しみやすい濃紺、マップは従来のネオン地。
-        'midnight-navy': '#1b1d3a', // ベース：ブルーベリー（画面背景）
-        'map-ground': '#141a2e', // マップ地（Phaser 背景・ネオン映え）
-        'blueberry-700': '#252a52', // パネル地
-        'blueberry-600': '#2f356a', // パネル明
-        'finance-gold': '#ffd44d', // 資産・金額・主役アクセント
-        'candy-pink': '#ff6fae', // ポップ・ピンク
-        'candy-teal': '#36d6c3', // ポップ・ティール
-        'candy-grape': '#9b6dff', // ポップ・パープル
-        'telegraph-blue': '#3dc6ff', // 路線・P1（やや明るく）
-        'market-red': '#ff5d7a', // 警告・マイナス
-        'leaf-green': '#5fd97a', // P3・好調
-        'off-white': '#f3f1ff', // テキスト主
-        'smoke-gray': '#9aa0c8', // テキスト副
-        // 支店色（P1〜P4）— 明るめポップ
-        'player-1': '#3dc6ff', // 水色
-        'player-2': '#ff6fae', // ピンク
-        'player-3': '#5fd97a', // 緑
-        'player-4': '#ffae3d', // 橙
+        ink: '#1d2b57', // 文字
+        'ink-soft': '#5d678c', // 補足文字
+        frame: '#2f6fe0', // ウィンドウの青枠（明）
+        'frame-dark': '#1f4fb0',
+        paper: '#fff8e3', // 地
+        'paper-2': '#f3e6bf',
+        gold: '#ffc62b',
+        plus: '#1d6fe0', // 青マス・黒字
+        minus: '#d3222f', // 赤マス・赤字
+        card: '#f2b300', // カードマス
+        good: '#23924a',
       },
       fontFamily: {
-        display: ['"Mochiy Pop One"', 'sans-serif'], // 見出し・タイトル（丸ポップ）
-        sans: ['"M PLUS Rounded 1c"', 'sans-serif'], // UI本文（丸ゴシック）
-        mono: ['"JetBrains Mono"', 'monospace'], // 数字・データ
-      },
-      boxShadow: {
-        pop: '0 4px 0 rgba(0,0,0,0.25)', // ステッカー風の厚みのある影
-        'pop-lg': '0 6px 0 rgba(0,0,0,0.3)',
-      },
-      borderRadius: {
-        pop: '1.25rem',
+        display: ['"Mochiy Pop One"', 'sans-serif'],
+        sans: ['"M PLUS Rounded 1c"', 'sans-serif'],
       },
       keyframes: {
-        // サイコロ確定時のバウンス（実装設計書 3-4 出目演出）
-        dicePop: {
-          '0%': { transform: 'scale(1.6) rotate(-12deg)', opacity: '0.4' },
-          '60%': { transform: 'scale(0.92) rotate(4deg)', opacity: '1' },
-          '100%': { transform: 'scale(1) rotate(0deg)', opacity: '1' },
+        cursorNudge: {
+          '0%,100%': { transform: 'translateX(0)' },
+          '50%': { transform: 'translateX(3px)' },
         },
-        // サイコロ回転中のシェイク
-        diceSpin: {
-          '0%,100%': { transform: 'rotate(-8deg)' },
-          '50%': { transform: 'rotate(8deg)' },
-        },
-        titleGlow: {
-          '0%,100%': { textShadow: '0 0 12px rgba(255,212,77,0.5)' },
-          '50%': { textShadow: '0 0 24px rgba(255,212,77,0.9)' },
-        },
-        // ふわっと登場（モーダル・マスコット）
         popIn: {
-          '0%': { transform: 'scale(0.8) translateY(8px)', opacity: '0' },
-          '70%': { transform: 'scale(1.04)', opacity: '1' },
-          '100%': { transform: 'scale(1) translateY(0)', opacity: '1' },
+          '0%': { transform: 'scale(0.7)', opacity: '0' },
+          '70%': { transform: 'scale(1.05)', opacity: '1' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
         },
-        // ゆるく上下に弾むマスコット
+        slideUp: {
+          '0%': { transform: 'translateY(16px)', opacity: '0' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
+        },
         bob: {
           '0%,100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-6px)' },
         },
-        // イベントカードのフリップ登場
-        cardFlip: {
-          '0%': {
-            transform: 'perspective(700px) rotateY(-100deg) scale(0.9)',
-            opacity: '0',
-          },
-          '60%': {
-            transform: 'perspective(700px) rotateY(12deg) scale(1.02)',
-            opacity: '1',
-          },
-          '100%': {
-            transform: 'perspective(700px) rotateY(0deg) scale(1)',
-            opacity: '1',
-          },
+        shake: {
+          '0%,100%': { transform: 'translateX(0) rotate(0)' },
+          '25%': { transform: 'translateX(-5px) rotate(-3deg)' },
+          '75%': { transform: 'translateX(5px) rotate(3deg)' },
         },
-        // 3D サイコロの転がり（多軸回転）
+        shiver: {
+          '0%,100%': { transform: 'translateX(0)' },
+          '50%': { transform: 'translateX(2px) rotate(1deg)' },
+        },
+        stamp: {
+          '0%': { transform: 'scale(2.2)', opacity: '0' },
+          '60%': { transform: 'scale(0.94)', opacity: '1' },
+          '100%': { transform: 'scale(1)' },
+        },
+        reel: {
+          '0%': { transform: 'translateY(-83%)' },
+          '100%': { transform: 'translateY(-50%)' },
+        },
+        barDown: { '0%': { transform: 'translateY(-100%)' } },
+        barUp: { '0%': { transform: 'translateY(100%)' } },
+        paperSpin: {
+          '0%': { transform: 'scale(0.05) rotate(-1080deg)', opacity: '0' },
+          '100%': { transform: 'scale(1) rotate(0)', opacity: '1' },
+        },
         diceTumble: {
           '0%': { transform: 'rotateX(0deg) rotateY(0deg) rotateZ(0deg)' },
           '100%': {
             transform: 'rotateX(720deg) rotateY(1080deg) rotateZ(360deg)',
           },
         },
-        // 勝利演出：紙吹雪が舞い落ちる（ResultOverlay）
         confettiFall: {
           '0%': { transform: 'translateY(-10vh) rotate(0deg)', opacity: '1' },
           '100%': {
@@ -103,31 +83,27 @@ export default {
             opacity: '0.9',
           },
         },
-        // 手番開始バナー：ポップして少し留まり消える（TurnBanner）
-        bannerPop: {
-          '0%': { transform: 'scale(0.6)', opacity: '0' },
-          '15%': { transform: 'scale(1.08)', opacity: '1' },
-          '25%': { transform: 'scale(1)', opacity: '1' },
-          '80%': { transform: 'scale(1)', opacity: '1' },
-          '100%': { transform: 'scale(0.92)', opacity: '0' },
-        },
-        // モバイル用サイドパネルドロワーが右からスライドイン
-        drawerIn: {
-          '0%': { transform: 'translateX(100%)' },
-          '100%': { transform: 'translateX(0)' },
+        // 手番の切り替わり：左から走り込んで右へ抜ける
+        bannerRun: {
+          '0%': { transform: 'translateX(-110%)' },
+          '22%,74%': { transform: 'translateX(0)' },
+          '100%': { transform: 'translateX(110%)' },
         },
       },
       animation: {
-        'dice-pop': 'dicePop 0.4s ease-out',
-        'dice-spin': 'diceSpin 0.12s linear infinite',
-        'title-glow': 'titleGlow 2.4s ease-in-out infinite',
-        'pop-in': 'popIn 0.35s cubic-bezier(0.34,1.56,0.64,1)',
+        'pop-in': 'popIn 0.32s cubic-bezier(0.34,1.56,0.64,1)',
+        'slide-up': 'slideUp 0.2s ease-out',
         bob: 'bob 2.4s ease-in-out infinite',
-        'dice-tumble': 'diceTumble 0.55s linear infinite',
-        'card-flip': 'cardFlip 0.5s ease-out',
+        shiver: 'shiver 0.14s linear infinite',
+        stamp: 'stamp 0.42s cubic-bezier(0.3,0.8,0.4,1)',
+        reel: 'reel 0.075s linear',
+        'bar-down': 'barDown 0.35s ease-out',
+        'bar-up': 'barUp 0.35s ease-out',
+        'paper-spin': 'paperSpin 0.8s cubic-bezier(0.2,0.7,0.3,1)',
+        shake: 'shake 0.4s ease-in-out infinite',
+        'dice-tumble': 'diceTumble 0.6s linear infinite',
         'confetti-fall': 'confettiFall linear forwards',
-        'banner-pop': 'bannerPop 1.1s ease-out forwards',
-        'drawer-in': 'drawerIn 0.25s cubic-bezier(0.32,0.72,0,1)',
+        'banner-run': 'bannerRun 1.4s cubic-bezier(0.3,0.8,0.4,1) forwards',
       },
     },
   },

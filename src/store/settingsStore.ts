@@ -9,6 +9,8 @@ import { storage } from '@/lib/persist';
 
 const KEY = 'fintetsu:settings';
 
+export type Quality = 'auto' | 'high' | 'normal' | 'light';
+
 export type SettingsState = {
   /** マスター音量 0–1。 */
   masterVolume: number;
@@ -18,20 +20,36 @@ export type SettingsState = {
   seVolume: number;
   /** ゲーム速度倍率（アニメ・CPU 思考時間に作用）。 */
   gameSpeed: number;
+  /** 画質。auto は動きが重いときに自動で下げる。 */
+  quality: Quality;
+  /** 昼夜の移り変わり。 */
+  dayNight: boolean;
+  /** 揺れ・点滅・大きな動きをへらす。 */
+  calm: boolean;
+  /** 文字を大きくする。 */
+  bigText: boolean;
 
   setMasterVolume: (v: number) => void;
   setBgmVolume: (v: number) => void;
   setSeVolume: (v: number) => void;
   setGameSpeed: (v: number) => void;
+  setQuality: (v: Quality) => void;
+  setDayNight: (v: boolean) => void;
+  setCalm: (v: boolean) => void;
+  setBigText: (v: boolean) => void;
 };
 
-export const GAME_SPEEDS = [0.5, 1, 1.5, 2] as const;
+export const GAME_SPEEDS = [1, 1.5, 2, 4] as const;
 
 const DEFAULTS = {
   masterVolume: 0.7,
   bgmVolume: 0.5,
   seVolume: 0.8,
   gameSpeed: 1,
+  quality: 'auto' as Quality,
+  dayNight: true,
+  calm: false,
+  bigText: false,
 };
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -43,8 +61,17 @@ function loadPersisted(): typeof DEFAULTS {
 
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const persist = () => {
-    const { masterVolume, bgmVolume, seVolume, gameSpeed } = get();
-    storage.setJSON(KEY, { masterVolume, bgmVolume, seVolume, gameSpeed });
+    const s = get();
+    storage.setJSON(KEY, {
+      masterVolume: s.masterVolume,
+      bgmVolume: s.bgmVolume,
+      seVolume: s.seVolume,
+      gameSpeed: s.gameSpeed,
+      quality: s.quality,
+      dayNight: s.dayNight,
+      calm: s.calm,
+      bigText: s.bigText,
+    });
   };
 
   return {
@@ -60,6 +87,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setSeVolume: (v) => {
       set({ seVolume: clamp01(v) });
+      persist();
+    },
+    setQuality: (quality) => {
+      set({ quality });
+      persist();
+    },
+    setDayNight: (dayNight) => {
+      set({ dayNight });
+      persist();
+    },
+    setCalm: (calm) => {
+      set({ calm });
+      persist();
+    },
+    setBigText: (bigText) => {
+      set({ bigText });
       persist();
     },
     setGameSpeed: (v) => {

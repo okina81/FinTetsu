@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html,
@@ -17,27 +17,200 @@ body,
 }
 
 body {
-  background-color: #1b1d3a; /* ブルーベリー */
-  color: #f3f1ff; /* オフホワイト */
+  background-color: #3f9fe8; /* 海 */
+  color: #1d2b57;
   font-family: 'M PLUS Rounded 1c', sans-serif;
+  font-weight: 700;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  user-select: none;
 }
 
-/* 数値はモノスペースで桁を揃える（証券板情報風） */
-.font-data {
-  font-family: 'JetBrains Mono', monospace;
-  font-variant-numeric: tabular-nums;
+@layer components {
+  /* 鉄道標識ふうの青枠ウィンドウ */
+  .win {
+    background:
+      radial-gradient(
+          circle at 12px 12px,
+          rgba(221, 149, 0, 0.09) 2px,
+          transparent 2.5px
+        )
+        0 0 / 18px 18px,
+      linear-gradient(#fffdf4, #fff0c8);
+    border: 3px solid #1f4fb0;
+    border-radius: 14px;
+    box-shadow:
+      0 0 0 2px #fff,
+      inset 0 0 0 2px rgba(255, 255, 255, 0.9),
+      0 5px 0 2px rgba(16, 34, 84, 0.35),
+      0 12px 28px rgba(11, 28, 74, 0.28);
+    color: #1d2b57;
+  }
+  .win-red {
+    border-color: #d3222f;
+  }
+  .win-gold {
+    border-color: #dd9500;
+  }
+
+  /* 縦に並ぶコマンド。フォーカス＝カーソル */
+  .cmd {
+    @apply relative flex min-h-10 w-full items-center gap-1.5 rounded-lg py-1.5 pl-6 pr-2.5 text-[15px] outline-none;
+  }
+  .cmd:focus {
+    background: linear-gradient(#ffe887, #ffcf3a);
+    box-shadow: inset 0 0 0 2px #e59b00;
+  }
+  .cmd:focus::before {
+    content: '▶';
+    position: absolute;
+    left: 6px;
+    font-size: 12px;
+    color: #d3222f;
+    animation: cursorNudge 0.7s ease-in-out infinite;
+  }
+  .cmd-off {
+    color: #a59f8d;
+  }
+  .cmd-off:focus {
+    background: #ece4cb;
+    box-shadow: inset 0 0 0 2px #b9ae8c;
+  }
+
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-4 py-1.5 text-sm outline-none transition active:translate-y-0.5;
+    background: linear-gradient(#fff, #dfe9ff);
+    box-shadow:
+      inset 0 0 0 2px #1f4fb0,
+      0 3px 0 rgba(16, 34, 84, 0.35);
+  }
+  .btn-gold {
+    background: linear-gradient(#ffe887, #ffc62b);
+    box-shadow:
+      inset 0 0 0 2px #dd9500,
+      0 3px 0 rgba(16, 34, 84, 0.35);
+  }
+  .btn-red {
+    background: linear-gradient(#ff7a80, #dd2f3c);
+    color: #fff;
+    box-shadow:
+      inset 0 0 0 2px #a3161f,
+      0 3px 0 rgba(16, 34, 84, 0.35);
+  }
+  .btn-on {
+    background: linear-gradient(#2f6fe0, #1f4fb0);
+    color: #fff;
+  }
+  .btn:focus {
+    outline: 3px solid #ff8a00;
+    outline-offset: 2px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
+
+  /* 新聞の紙 */
+  .paper {
+    background:
+      repeating-linear-gradient(
+        0deg,
+        rgba(90, 70, 30, 0.035) 0 1px,
+        transparent 1px 3px
+      ),
+      radial-gradient(circle at 50% 40%, #f6eed6, #e6d8b2);
+    border-color: #1d2b57;
+    border-radius: 4px;
+  }
+  /* カットインの集中線 */
+  .speed-lines {
+    background-image: repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.28) 0 60px,
+      transparent 60px 100px,
+      rgba(255, 255, 255, 0.14) 100px 190px,
+      transparent 190px 260px
+    );
+    animation: speedLines 0.5s linear infinite;
+  }
+  .logo-shine {
+    animation: logoShine 4.5s ease-in-out infinite;
+  }
+
+  /* 白フチの太文字（金額・年月） */
+  .outlined {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 5px #fff;
+  }
+  .outlined-ink {
+    paint-order: stroke fill;
+    -webkit-text-stroke: 6px #1d2b57;
+  }
 }
 
-/* マップキャンバス：ブラウザ標準のスクロール／ダブルタップズームと
-   ドラッグパン・ピンチズームが競合しないよう、ブラウザ側のジェスチャーを無効化する。 */
+@keyframes speedLines {
+  to {
+    background-position-x: -260px;
+  }
+}
+@keyframes logoShine {
+  0%,
+  82%,
+  100% {
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  90% {
+    filter: brightness(1.35);
+    transform: scale(1.03);
+  }
+}
+
+/* マップ：ブラウザ標準のスクロール／ズームとドラッグ・ピンチが競合しないようにする。 */
 canvas {
   touch-action: none;
+  display: block;
 }
-
-/* ボタン等の操作要素：タップの遅延（300ms ダブルタップ判定待ち）をなくす。 */
 button,
 [role='button'] {
   touch-action: manipulation;
+}
+
+/* 設定「文字の大きさ：大きい」。rem も px 指定の小さい文字も一緒に大きくなる */
+.big-text .win {
+  zoom: 1.15;
+}
+/* 狭い画面で大きくすると入りきらないので、資産一覧は顔と金額だけにする */
+@media (max-width: 639px) {
+  .big-text .row-name {
+    display: none;
+  }
+}
+/* 大きなモニターでは、文字とボタンもいっしょに大きくする（盤面はそのまま） */
+@media (min-width: 1600px) and (min-height: 850px) {
+  .app-root > :not([data-board]) {
+    zoom: 1.3;
+  }
+}
+@media (min-width: 2300px) and (min-height: 1250px) {
+  .app-root > :not([data-board]) {
+    zoom: 1.75;
+  }
+}
+/* 設定「揺れと点滅：へらす」 */
+.calm *,
+.calm *::before,
+.calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

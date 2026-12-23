@@ -1,93 +1,81 @@
 import { describe, it, expect } from 'vitest';
 import { useGameStore } from './gameStore';
-import { pickMove, decideAction } from '@/hooks/useCpuController';
+import { autoStep } from '@/game/cpu';
 
-// バランス検証シミュレーション（スモークテスト兼用）。
-// 全プレイヤーを CPU ロジック（useCpuController の pickMove / decideAction を
-// そのまま共有）で動かし、フル対戦を N 回回して終局資産・倒産件数・
-// 取引/買掛の発生頻度・目的地到着回数を観測する。
-// 数値をいじったら `npx vitest run src/store/balanceSim.test.ts` を実行し、
-// stdout の JSON でバランスの変化を確認する。
+// 全社を CPU の考え方（game/cpu.ts）で動かして最後まで戦わせ、
+// ルールの数字をいじったときにゲームがこわれていないかを確かめる。
+//   SIM_N=200 npx vitest run src/store/balanceSim.test.ts
+// 出力の JSON で、倒産・連鎖・逆転の起きやすさの変化を見る。
 
 const s = () => useGameStore.getState();
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+function simulate(games: number, maxTurn: 12 | 36) {
+  const winner: number[] = [];
+  const failed: number[] = [];
+  const chained: number[] = [];
+  const kept: number[] = [];
+  const mult: number[] = [];
+  for (let g = 0; g < games; g++) {
+    // 日付を種にして、いつ走らせても同じ結果にする
+    s().startGame({ maxTurn, daily: `sim-${g}` });
+    let fails = 0;
+    let chain = 0;
+    for (let i = 0; i < 20_000 && s().phase !== 'gameover'; i++) {
+      const before = s();
+      if (before.phase === 'closing') {
+        fails += before.closing!.failures.length;
+        chain += before.closing!.failures.filter((f) => f.by).length;
+      }
+      if (!autoStep(useGameStore.getState)) break;
+      for (const p of s().players)
+        if (p.cash < 0 || p.debt < 0 || !Number.isFinite(p.cash))
+          throw new Error(`game ${g}: ${p.name} cash=${p.cash}`);
+    }
+    const st = s();
+    expect(st.phase).toBe('gameover');
+    const half = (id: string) => st.assetHistory[id][maxTurn / 2] ?? 0;
+    const leader = st.players.reduce((a, b) =>
+      half(b.id) > half(a.id) ? b : a,
+    );
+    kept.push(leader.id === st.winnerId ? 1 : 0);
+    winner.push(st.totalAssets(st.winnerId!));
+    failed.push(fails > 0 ? 1 : 0);
+    chained.push(chain > 0 ? 1 : 0);
+    mult.push(
+      Math.max(...st.dominoLog.flatMap((d) => Object.values(d.mult)), 0),
+    );
+  }
+  const result = {
+    games,
+    maxTurn,
+    winnerAssets: Math.round(mean(winner)),
+    gamesWithFailure: mean(failed),
+    gamesWithChain: mean(chained),
+    halfLeaderWins: mean(kept),
+    bestMult: Math.round(mean(mult) * 100) / 100,
+  };
+  console.log(JSON.stringify(result));
+  return result;
+}
 
 describe('balance simulation', () => {
-  it('20 games', () => {
-    const N = 20;
-    let totalBankrupt = 0;
-    let totalCreditsSeen = 0;
-    let feePayments = 0;
-    let arrivals = 0;
-    let sumWinnerAssets = 0;
-    let sumTopCash = 0;
-    let richWins = 0;
-    let lastStanding = 0;
-    let sumMaxDebt = 0;
-    const finalAssets: number[] = [];
+  const N = Number(process.env.SIM_N) || 20;
 
-    for (let g = 0; g < N; g++) {
-      s().reset();
-      let guard = 0;
-      let prevCredits = 0;
-      let maxDebt = 0;
-      while (s().phase !== 'gameover' && guard++ < 5000) {
-        const st = s();
-        if (st.phase === 'roll') st.rollDice();
-        else if (st.phase === 'move' && st.pendingSteps.length === 0) {
-          const opt = pickMove(st);
-          if (opt) st.moveAlongPath(opt.path.slice(1));
-          else st.commitStep(); // 進めない詰みは commit で強制消化（保険）
-        } else if (st.phase === 'move' && st.pendingSteps.length > 0) {
-          const before = s().destination;
-          st.commitStep();
-          if (s().destination !== before) arrivals++;
-          if (s().credits.length > prevCredits) totalCreditsSeen++;
-          prevCredits = s().credits.length;
-          if (s().message.includes('取引')) feePayments++;
-        } else if (st.phase === 'event') st.applyEventCard();
-        else if (st.phase === 'action') {
-          decideAction(st);
-          for (const p of s().players) maxDebt = Math.max(maxDebt, p.debt);
-          s().endTurn();
-        }
-      }
-      const st = s();
-      totalBankrupt += st.players.filter((p) => p.bankrupt).length;
-      const assets = st.players.map((p) => st.totalAssets(p.id));
-      finalAssets.push(...assets);
-      const winner = st.players.find((p) => p.id === st.winnerId);
-      if (winner) sumWinnerAssets += st.totalAssets(winner.id);
-      sumTopCash += Math.max(...st.players.map((p) => p.cash));
-      if (st.message.includes('1億円')) richWins++;
-      if (st.message.includes('全社倒産')) lastStanding++;
-      sumMaxDebt += maxDebt;
-    }
+  it('3 年勝負：倒産は起きるが毎回ではなく、途中の首位は安泰ではない', () => {
+    const r = simulate(N, 36);
+    expect(r.gamesWithFailure).toBeGreaterThan(0.3);
+    expect(r.gamesWithChain).toBeGreaterThan(0);
+    expect(r.halfLeaderWins).toBeGreaterThan(0.2);
+    expect(r.halfLeaderWins).toBeLessThan(0.8);
+    expect(r.winnerAssets).toBeGreaterThan(100_000_000);
+    expect(r.winnerAssets).toBeLessThan(800_000_000);
+  }, 120_000);
 
-    const avg = (xs: number[]) =>
-      Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
-    const result = {
-      games: N,
-      avgWinnerAssets: Math.round(sumWinnerAssets / N),
-      avgFinalAssets: avg(finalAssets),
-      avgTopCash: Math.round(sumTopCash / N),
-      bankruptPerGame: totalBankrupt / N,
-      feePaymentsPerGame: feePayments / N,
-      creditEventsPerGame: totalCreditsSeen / N,
-      arrivalsPerGame: arrivals / N,
-      avgMaxDebt: Math.round(sumMaxDebt / N),
-      richWins,
-      lastStanding,
-    };
-    console.log(JSON.stringify(result, null, 2));
-
-    // バランス目標（緩めの範囲チェック）。連鎖倒産が売りなので発火を担保し、
-    // かつ理不尽にならない帯に収める。乱数依存で 20 ゲームでは分散が大きいため、
-    // 下限は控えめに取り CI で flaky にならないようにする（狙いの中心値は
-    // 0.3 前後・実測は概ね 0.15〜0.35 のレンジで安定）。
-    expect(result.bankruptPerGame).toBeGreaterThanOrEqual(0.15);
-    expect(result.bankruptPerGame).toBeLessThanOrEqual(2.0);
-    expect(result.creditEventsPerGame).toBeGreaterThanOrEqual(25);
-    expect(result.avgWinnerAssets).toBeGreaterThanOrEqual(35_000_000);
-    expect(result.avgWinnerAssets).toBeLessThanOrEqual(130_000_000);
+  it('1 年決戦：短くても、線の倍率が育つ', () => {
+    const r = simulate(N, 12);
+    expect(r.gamesWithFailure).toBeGreaterThan(0.1);
+    expect(r.bestMult).toBeGreaterThan(1.8);
+    expect(r.winnerAssets).toBeGreaterThan(20_000_000);
   }, 120_000);
 });

@@ -9,7 +9,7 @@ const config: GameConfig = {
   playerName: 'あなた',
   cpuCount: 3,
   difficulty: 'normal',
-  maxTurn: 30,
+  maxTurn: 36,
 };
 
 function makePlayer(overrides: Partial<Player> & { id: string }): Player {
@@ -21,8 +21,13 @@ function makePlayer(overrides: Partial<Player> & { id: string }): Player {
     cash: 0,
     debt: 0,
     bankrupt: false,
+    revived: false,
+    insured: false,
+    boosted: false,
     dx: 0,
     saas: false,
+    cards: [],
+    skip: 0,
     ...overrides,
   };
 }
@@ -33,6 +38,7 @@ function makeSnapshot(overrides: Partial<GameSnapshot> = {}): GameSnapshot {
     players: [makePlayer({ id: 'p1' }), makePlayer({ id: 'p2', isCpu: true })],
     branches: {},
     log: [],
+    dominoLog: [],
     config,
     winnerId: null,
     totalAssets: { p1: 0, p2: 0 },
@@ -88,8 +94,12 @@ describe('recordsStore', () => {
   it('自分が倒産した回数が加算され、以後の hasBankrupted が true になる', () => {
     s().recordGameEnd(
       makeSnapshot({
+        dominoLog: [
+          { turn: 3, income: {}, paid: {}, mult: {}, failed: ['p1'] },
+          { turn: 6, income: {}, paid: {}, mult: {}, failed: ['p2'] },
+        ],
         players: [
-          makePlayer({ id: 'p1', bankrupt: true }),
+          makePlayer({ id: 'p1', revived: true }),
           makePlayer({ id: 'p2', isCpu: true }),
         ],
         winnerId: 'p2',
@@ -118,5 +128,21 @@ describe('recordsStore', () => {
     expect(s().records.winCount).toBe(0);
     expect(s().records.unlockedAchievements).toEqual([]);
     expect(s().toasts).toEqual([]);
+  });
+
+  it('「きょうの決戦」は、日付ごとに一番よい成績が残る', () => {
+    const play = (p1: number) =>
+      s().recordGameEnd(
+        makeSnapshot({
+          config: { ...config, daily: '2026-12-24' },
+          totalAssets: { p1, p2: 500 },
+        }),
+      );
+    play(400);
+    play(900);
+    play(100);
+    expect(s().records.daily).toEqual({
+      '2026-12-24': { rank: 1, assets: 900 },
+    });
   });
 });
