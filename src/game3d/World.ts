@@ -191,6 +191,7 @@ export class World {
       return;
     }
     this.assets = assets;
+    assets.reflect(this.scene.environment!);
     this.terrain = new Terrain(assets);
     this.scene.add(
       this.terrain.group,
@@ -1299,6 +1300,7 @@ export class World {
     fog.color.copy(this.day.bg);
     fog.near = this.dist * 1.25 + 14;
     fog.far = this.dist * 2.6 + 60;
+    this.assets.setNight(this.day.night);
     this.terrain.update({
       sun: this.day.dir,
       sunColor: this.sun.color,

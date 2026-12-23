@@ -137,6 +137,145 @@ def hip(color, w, d, h, loc, top=0.35):
     return cyl_
 
 
+def mesh(color, v, f, loc=(0, 0, 0), smooth=30):
+    """点と面から直に作る。"""
+    me = bpy.data.meshes.new("m")
+    me.from_pydata(v, [], f)
+    o = bpy.data.objects.new("m", me)
+    bpy.context.collection.objects.link(o)
+    o.location = loc
+    return finish(o, color, smooth=smooth)
+
+
+def cord(color, pts, r):
+    """細い棒（断面は四角。手すり・隅棟・飾りひも）。"""
+    v, f = [], []
+    for i, p in enumerate(pts):
+        p = Vector(p)
+        d = (Vector(pts[min(i + 1, len(pts) - 1)]) - Vector(pts[max(i - 1, 0)])).normalized()
+        side = d.cross(Vector((0, 0, 1)))
+        side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0))
+        up = side.cross(d)
+        v += [p + side * r, p + up * r, p - side * r, p - up * r]
+        if i:
+            a = i * 4
+            f += [(a - 4 + k, a - 4 + (k + 1) % 4, a + (k + 1) % 4, a + k) for k in range(4)]
+    n = len(v)
+    f += [(3, 2, 1, 0), (n - 4, n - 3, n - 2, n - 1)]
+    o = mesh(color, v, f, smooth=20)
+    o.data.flip_normals() if _inside_out(o.data) else None
+    return o
+
+
+def shade(o, tone):
+    """頂点ごとの明るさ。形を細かくせずに、瓦の列や山のひだをくっきり見せる。"""
+    me = o.data
+    col = me.color_attributes["Color"].data
+    for li, loop in enumerate(me.loops):
+        k = tone(loop.vertex_index)
+        c = col[li].color
+        col[li].color = (c[0] * k, c[1] * k, c[2] * k, 1)
+    return o
+
+
+def _inside_out(me):
+    """閉じた形の体積が負なら裏返っている。"""
+    return sum(me.vertices[p.vertices[0]].co.dot(p.normal) * p.area for p in me.polygons) < 0
+
+
+def kawara(color, w, d, h, loc, over=0.06, n=7, amp=0.026, ridge=None, wall=None, t=0.035, tone=1.0):
+    """瓦や板金のうねりがある切妻屋根（棟は X 方向）。wall は妻壁の色。"""
+    W, D, m = w / 2 + over, d / 2 + over, n * 2
+    v, f = [], []
+    for s in (-1, 1):
+        a = len(v)
+        for i in range(m + 1):
+            x, k = -W + 2 * W * i / m, amp if i % 2 else 0.0
+            v += [(x, s * D, -t), (x, s * D, k), (x, 0, h + k)]
+        for i in range(m):
+            p, q = a + i * 3, a + i * 3 + 3
+            for x, y in ((0, 1), (1, 2)):
+                f.append((p + x, q + x, q + y, p + y) if s < 0 else (q + x, p + x, p + y, q + y))
+    e = (m + 1) * 3
+    f.append((0, e, 2 * e - 3, e - 3))
+    f += [(1, 2, e + 1, e, 0), (e - 3, 2 * e - 3, 2 * e - 2, e - 1, e - 2)]
+    shade(mesh(color, v, f, loc), lambda i: 1 + (0.22 if i % e // 3 % 2 else -0.26) * tone)
+    box(ridge or color, (2 * W + 0.03, 0.055, 0.055), (loc[0], loc[1], loc[2] + h + amp), bevel=0.012)
+    if wall:
+        for s in (-1, 1):
+            y = d / 2 * 0.8
+            q = [(s * (W + 0.004), -y, 0.0), (s * (W + 0.004), y, 0.0), (s * (W + 0.004), 0, h * 0.8)]
+            mesh(wall, q, [(0, 1, 2) if s > 0 else (1, 0, 2)], loc)
+
+
+def sori(color, w, d, tw, td, h, loc, lift=0.07, t=0.035, n=8, m=4, amp=0.0, hips=None, curve=1.35, r=0.018):
+    """軒が反り、四隅がはね上がる屋根。上の面は tw x td（次の階がのる）。"""
+    def at(side, u, k, ridge=0.0):
+        a, b = (w + (tw - w) * k) / 2, (d + (td - d) * k) / 2
+        z = h * k ** curve + lift * abs(u) ** 3 * (1 - k) ** 2 + ridge
+        x, y = ((u * a, -b), (a, u * b), (-u * a, b), (-a, -u * b))[side]
+        return x, y, z
+    v, f = [], []
+    for side in range(4):
+        o = len(v)
+        for j in range(m + 1):
+            v += [at(side, 2 * i / n - 1, j / m, amp if i % 2 else 0) for i in range(n + 1)]
+        for j in range(m):
+            for i in range(n):
+                p = o + j * (n + 1) + i
+                f.append((p, p + 1, p + n + 2, p + n + 1))
+        lo = len(v)
+        for i in range(n + 1):  # 軒の厚みと軒うら
+            x, y, z = at(side, 2 * i / n - 1, 0)
+            v += [(x, y, z - t), (x * 0.6, y * 0.6, -t * 0.4)]
+        for i in range(n):
+            p = lo + i * 2
+            f += [(p, p + 2, o + i + 1, o + i), (p + 1, p + 3, p + 2, p)]
+    side_n = (n + 1) * (m + 1)
+    whole = side_n + (n + 1) * 2
+
+    def tone(i):
+        i %= whole
+        if i >= side_n:
+            return 0.8
+        return (1.22 if i % (n + 1) % 2 else 0.76) * (0.9 + 0.16 * (1 - i // (n + 1) / m))
+    shade(mesh(color, v, f, loc), tone)
+    if hips:
+        for side in range(4):
+            cord(hips, [Vector(at(side, 1, j / m)) + Vector(loc) + Vector((0, 0, r * 0.6)) for j in range(m + 1)], r)
+
+
+def fence(color, a, b, h=0.12, n=6, r=0.009):
+    """手すり。a から b まで。"""
+    a, b = Vector(a), Vector(b)
+    up = Vector((0, 0, h))
+    cord(color, [a + up, b + up], r * 1.3)
+    for i in range(n + 1):
+        p = a.lerp(b, i / n)
+        box(color, (r * 1.7, r * 1.7, h), p + up / 2, bevel=0)
+
+
+def sash(x, y, z, w, h, color="win", frame="white", t=0.02, bars=1, sill=True):
+    """枠と桟のある窓（面は手前 -Y）。"""
+    box(frame, (w + 0.035, t, h + 0.035), (x, y, z), bevel=0)
+    box(color, (w, t * 1.5, h), (x, y, z), bevel=0)
+    for i in range(bars):
+        box(frame, (0.012, t * 2, h), (x + (i + 1) / (bars + 1) * w - w / 2, y, z), bevel=0)
+    if sill:
+        box(frame, (w + 0.06, t * 3, 0.015), (x, y, z - h / 2 - 0.02), bevel=0)
+
+
+def awning(c1, c2, w, x, y, z, n=8, d=0.2, drop=0.09):
+    """しまの日よけ（波形の前だれつき）。"""
+    s = w / n
+    for i in range(n):
+        c = c1 if i % 2 == 0 else c2
+        px = x - w / 2 + s * (i + 0.5)
+        a = s / 2
+        v = [(-a, 0, 0), (a, 0, 0), (a, -d, -drop), (-a, -d, -drop), (a, -d, -drop - 0.035), (0, -d, -drop - 0.06), (-a, -d, -drop - 0.035)]
+        mesh(c, v, [(0, 3, 2, 1), (3, 6, 5, 4, 2)], (px, y, z))
+
+
 def tube(color, pts, r, n=8):
     """折れ線に沿った管（口・まゆ・取っ手など）。"""
     cu = bpy.data.curves.new("tube", "CURVE")
@@ -220,7 +359,7 @@ ASSETS = []  # ゲームが読む
 ART = []     # 画像に描き出すだけ
 
 
-def asset(name, art=False, ground=True):
+def asset(name, art=False, ground=True, ao=0.62):
     def deco(fn):
         parts.clear()
         fn()
@@ -234,7 +373,7 @@ def asset(name, art=False, ground=True):
         bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
         o.name = o.data.name = name
         o.data.color_attributes.active_color_index = 0
-        bake_ao(o, ground=ground)
+        bake_ao(o, ao, ground=ground)
         (ART if art else ASSETS).append(o)
         return fn
     return deco
