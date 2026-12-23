@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
+import { BossRig, type Act } from './boss';
 
 /** 機関車と客車（社長）の間隔。 */
 const GAP = 1.0;
@@ -36,19 +37,14 @@ export class Train {
   spin = 0;
   private size = 1;
 
-  readonly boss: THREE.Group;
-  private cheer = 0;
+  readonly boss: BossRig;
 
-  constructor(
-    assets: Assets,
-    color: string,
-    private readonly seat: number,
-  ) {
+  constructor(assets: Assets, color: string, seat: number) {
     this.loco = assets.make('train_loco', color);
     this.car = assets.make('train_car', color);
-    this.boss = assets.make(`boss_${seat % 4}`, color);
-    this.boss.position.y = 0.06;
-    this.car.add(this.boss);
+    this.boss = new BossRig(assets, color, seat);
+    this.boss.group.position.y = 0.06;
+    this.car.add(this.boss.group);
     this.group.add(this.loco, this.car);
   }
 
@@ -90,10 +86,15 @@ export class Train {
   knock(power = 1): void {
     this.jolt = 1;
     this.power = power;
+    this.boss.play('shock', 1.3, 'cry');
+  }
+  /** 社長の芝居。 */
+  act(act: Act, secs?: number): void {
+    this.boss.play(act, secs);
   }
   /** 社長がぴょんぴょん喜ぶ。 */
   joy(): void {
-    this.cheer = 1.8;
+    this.act('cheer');
   }
 
   private behind(dist: number, out: THREE.Vector2): THREE.Vector2 {
@@ -111,7 +112,14 @@ export class Train {
   private readonly tmp = new THREE.Vector2();
   private readonly tmp2 = new THREE.Vector2();
 
-  update(dt: number, time: number, moving: boolean): void {
+  /** look = 社長が見つめる場所。front = 手前を向く割合。 */
+  update(
+    dt: number,
+    time: number,
+    moving: boolean,
+    look: THREE.Vector2 | null = null,
+    front = 0,
+  ): void {
     const k = 1 - Math.exp(-dt * 10);
     this.offset.lerp(this.offsetTo, k);
     this.size = THREE.MathUtils.lerp(this.size, this.scaleTo, k);
@@ -119,14 +127,16 @@ export class Train {
     this.group.scale.setScalar(s);
     this.hop = Math.max(0, this.hop - dt * 2.4);
 
-    this.cheer = Math.max(0, this.cheer - dt);
-    this.boss.position.y =
-      0.06 + (this.cheer > 0 ? Math.abs(Math.sin(this.cheer * 9)) * 0.22 : 0);
-    // 発車・停車でゆれ、止まっている間はあたりを見回す
-    this.boss.rotation.z = moving ? Math.sin(time * 16) * 0.05 : 0;
-    this.boss.rotation.y = moving ? 0 : Math.sin(time * 0.9 + this.seat) * 0.35;
-
     const head = this.trail[0];
+    this.boss.update(dt, time, {
+      moving,
+      yaw: this.car.rotation.y,
+      look:
+        look && look.distanceTo(head) > 0.5
+          ? Math.atan2(-(look.y - head.y), look.x - head.x)
+          : null,
+      front,
+    });
     // 向きは「少し後ろの軌跡 → 先頭」。止まっているときは最後の向きを保つ
     const aim = this.behind(0.35, this.tmp2);
     if (head.distanceTo(aim) > 0.02) {

@@ -79,8 +79,8 @@ export function Result({ onReplaySetup }: { onReplaySetup: () => void }) {
               0,
               st.players.findIndex((p) => p === winner),
             )}
-            mood="happy"
-            className="-my-2 h-28 w-28 animate-bob sm:h-32 sm:w-32"
+            mood="win"
+            className="-my-2 h-32 w-32 animate-bob sm:h-40 sm:w-40"
           />
           <div>
             <p className="font-display text-xl sm:text-2xl">

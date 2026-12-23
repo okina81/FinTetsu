@@ -37,8 +37,8 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
                   <Boss
                     key={seat}
                     seat={seat}
-                    mood="happy"
-                    className={`-mx-3 h-64 w-52 animate-bob xl:h-80 xl:w-64 ${i === k ? 'mb-6' : ''}`}
+                    mood="win"
+                    className={`-mx-4 h-64 w-64 animate-bob xl:-mx-9 xl:h-80 xl:w-80 ${i === k ? 'mb-6' : ''}`}
                   />
                 ))}
               </div>

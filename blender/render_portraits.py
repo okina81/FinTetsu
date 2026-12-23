@@ -49,7 +49,7 @@ for name, energy, rot in (
 if scene.world is None:
     scene.world = bpy.data.worlds.new("W")
 scene.world.use_nodes = True
-bg = scene.world.node_tree.nodes.get("Background")
+bg = next((n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND"), None)
 if bg:
     bg.inputs[0].default_value = (0.75, 0.85, 1, 1)
     bg.inputs[1].default_value = 0.75
@@ -69,7 +69,8 @@ only = set(sys.argv[-1].split(",")) if "--" in sys.argv and len(sys.argv) > sys.
 count = 0
 
 
-def shoot(names, path, yaw, size):
+def shoot(names, path, yaw, size, frame=None):
+    # frame = (中心の高さ, 写す幅) を渡すと、ポーズが変わっても頭の位置がそろう
     global count
     count += 1
     if only and path.split(".")[0] not in only:
@@ -89,7 +90,8 @@ def shoot(names, path, yaw, size):
         if o.name in show and o.type == "MESH"
         for c in o.bound_box
     ]
-    mid = sum(pts, Vector()) / len(pts)
+    at = bpy.data.objects[names[0]].matrix_world.translation
+    mid = at + Vector((0, 0, frame[0])) if frame else sum(pts, Vector()) / len(pts)
     pitch = math.radians(12)
     d = Vector((math.sin(yaw) * math.cos(pitch), -math.cos(yaw) * math.cos(pitch), math.sin(pitch)))
     cam.location = mid + d * 20
@@ -99,7 +101,7 @@ def shoot(names, path, yaw, size):
     loc = [inv @ p for p in pts]
     w = max(p.x for p in loc) - min(p.x for p in loc)
     h = max(p.y for p in loc) - min(p.y for p in loc)
-    cam.data.ortho_scale = max(w, h) * 1.06
+    cam.data.ortho_scale = frame[1] if frame else max(w, h) * 1.06
     scene.render.resolution_x = scene.render.resolution_y = size
     scene.render.filepath = os.path.join(OUT, path)
     bpy.ops.render.render(write_still=True)
@@ -139,8 +141,10 @@ for f in ("normal", "big", "revo", "chain", "bubble", "tobashi", "black"):
 shoot(["train_loco"], "train.webp", math.radians(38), 512)
 for i, c in enumerate(TEAM):
     tint("Team", c)
-    for mood in ("normal", "happy", "sad"):
-        shoot([f"face_{i}_{mood}"], f"boss{i}_{mood}.webp", math.radians(72), 320)
+    for mood in ("normal", "happy", "sad", "angry", "shock", "smug"):
+        shoot([f"face_{i}_{mood}"], f"boss{i}_{mood}.webp", math.radians(74), 448, (0.97, 1.4))
+    for pose in ("win", "lose"):
+        shoot([f"full_{i}_{pose}"], f"boss{i}_{pose}.webp", math.radians(74), 640, (0.8, 1.74))
 for mood in ("normal", "happy", "sad"):
     shoot([f"face_navi_{mood}"], f"navi_{mood}.webp", math.radians(72), 320)
 for o in [o.name for o in scene.objects if o.name.startswith("ic_")]:

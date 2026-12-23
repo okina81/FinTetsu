@@ -218,8 +218,8 @@ function ArrivalOverlay() {
         </p>
         <Boss
           seat={seat}
-          mood="happy"
-          className="h-56 w-48 animate-bob sm:h-72 sm:w-60"
+          mood="win"
+          className="h-56 w-48 animate-bob sm:h-80 sm:w-80"
         />
       </div>
     );
