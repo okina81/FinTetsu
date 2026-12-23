@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { HAND_MAX, OVERFLOW_CASH } from '@/game/handCards';
 import { CITY_BY_ID } from '@/game/mapData';
 import { monthOf } from '@/game/calendar';
+import { FORMS, formOf } from '@/game/akajin';
 import { Backdrop, Win, Z } from './Window';
 import { HandCardFace } from './Cards';
 import { Confetti } from './Confetti';
@@ -19,6 +20,7 @@ import {
   SosOverlay,
 } from './Domino';
 import { Sheet, useActor } from './Sheet';
+import { MischiefOverlay } from './Mischief';
 import { AirportSheet, LotterySheet, ShopSheet, SpaSheet } from './Squares';
 import { newsOf } from '@/game/squares';
 import { Tip } from './Tip';
@@ -188,6 +190,7 @@ function EventOverlay() {
 function ArrivalOverlay() {
   const a = useGameStore((s) => s.arrival);
   const close = useGameStore((s) => s.closeArrival);
+  const form = useGameStore((s) => (s.akajin ? formOf(s.akajin) : 'normal'));
   const players = useGameStore((s) => s.players);
   const me = useActor();
   const [open, setOpen] = useState(false);
@@ -254,14 +257,14 @@ function ArrivalOverlay() {
           {victim && (
             <div className="flex items-center gap-2 rounded-xl bg-[#ffe3e0] p-2">
               <img
-                src="/img/akajin.webp"
+                src={`/img/ak_${form}.webp`}
                 alt=""
                 className="h-16 w-16 animate-bob"
               />
               <p className="text-sm">
                 目的地から一番遠い
-                <span style={{ color: victim.color }}>{victim.name}</span>
-                にアカジンがとりついた！
+                <span style={{ color: victim.color }}>{victim.name}</span>に
+                {FORMS[form].name}がとりついた！
               </p>
             </div>
           )}
@@ -269,44 +272,6 @@ function ArrivalOverlay() {
         <Next show={!me.isCpu} onNext={close} />
       </Sheet>
     </>
-  );
-}
-
-function MischiefOverlay() {
-  const m = useGameStore((s) => s.mischief);
-  const close = useGameStore((s) => s.closeMischief);
-  const who = useGameStore((s) =>
-    s.players.find((p) => p.id === s.mischief?.playerId),
-  );
-  if (!m || !who) return null;
-  return (
-    <Sheet
-      low
-      tone="red"
-      title={m.big ? '大アカジンのしわざ' : 'アカジンのしわざ'}
-    >
-      <div className="flex items-center gap-3">
-        <img
-          src={m.big ? '/img/akajin_big.webp' : '/img/akajin.webp'}
-          alt=""
-          className={`shrink-0 ${m.big ? 'h-36 w-36 animate-shake' : 'h-28 w-28 animate-bob'}`}
-        />
-        <div className="relative rounded-2xl bg-white p-3 text-sm leading-relaxed sm:text-base">
-          <span className="absolute -left-2 top-1/2 h-4 w-4 -translate-y-1/2 rotate-45 bg-white" />
-          {m.text}
-        </div>
-      </div>
-      {m.cash !== 0 && <Amount value={m.cash} className="mt-3" />}
-      {m.grew && (
-        <p className="mt-3 text-center text-minus">
-          なんと、大アカジンに化けた！ 悪さがひどくなるぞ
-        </p>
-      )}
-      <p className="mt-2 text-center text-xs text-ink-soft">
-        ほかの社長とすれちがえば、なすりつけられる
-      </p>
-      <Next show={!who.isCpu} onNext={close} />
-    </Sheet>
   );
 }
 

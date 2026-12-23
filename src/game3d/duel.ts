@@ -91,7 +91,7 @@ type Shard = {
 };
 
 /** 星・煙・紙片のまとめ描き。 */
-class Shards {
+export class Shards {
   readonly mesh: THREE.InstancedMesh;
   private readonly live: Shard[] = [];
   private readonly colors: THREE.Color[] = [];

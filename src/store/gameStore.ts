@@ -48,8 +48,12 @@ import {
   type Ware,
 } from '@/game/squares';
 import {
+  afterMischief,
   akajinName,
+  isLucky,
+  moveAkajin,
   rollMischief,
+  sendAkajin,
   type Akajin,
   type Mischief,
 } from '@/game/akajin';
@@ -232,6 +236,8 @@ export const BILL_MARKUP = 1.5;
 export const HELP_RETURN = 1.3;
 
 /** ログの保持上限（超えた分は古いものから捨てる）。 */
+/** トバシジンに飛ばされる先の、最低の遠さ（マス）。 */
+const FLY_DISTANCE = 14;
 const LOG_MAX = 300;
 
 /**
@@ -888,7 +894,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       detail = '次の締め日、線の入金が2倍になる！';
     } else {
       // talisman
-      if (akajin?.holderId !== me.id) return false;
+      if (akajin?.holderId !== me.id || isLucky(akajin)) return false;
       const rival = players
         .filter((p) => p.id !== me.id && !p.bankrupt)
         .sort(
@@ -897,7 +903,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             graphDistance(me.position, b.position),
         )[0];
       if (!rival) return false;
-      extra.akajin = { holderId: rival.id, months: 0 };
+      extra.akajin = moveAkajin(akajin, rival.id);
       detail = `${akajinName(akajin)}は${rival.name}のところへ逃げていった！`;
     }
 
@@ -1717,6 +1723,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ),
       }))
       .sort((x, y) => x.price - y.price)[0];
+    // 線で直接つながっている会社
+    const owner = (c: string) => branches[c]?.ownerId;
+    const linked = new Set(
+      st.lines
+        .map((l) => [owner(l.a), owner(l.b)])
+        .filter((o) => o.includes(me.id))
+        .flat(),
+    );
+    const far = CITIES.filter(
+      (c) =>
+        c.id !== st.destination &&
+        graphDistance(me.position, c.id) >= FLY_DISTANCE,
+    );
     let draws = 0;
     const m = rollMischief(
       akajin,
@@ -1724,17 +1743,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
         cash: me.cash,
         netWorth: netWorth(me, st),
         handSize: me.cards.length,
+        borrowRoom: borrowLimitOf(me, st),
         cheapest: cheapest ?? null,
+        partners: players.filter(
+          (p) => p.id !== me.id && !p.bankrupt && linked.has(p.id),
+        ),
+        far,
       },
       () => randOf(st, 'mischief', draws++),
     );
     const branches2 = { ...branches };
     if (m.soldCity) delete branches2[m.soldCity];
-    const message = `👺 ${akajinName(akajin)}：${m.text}`;
+    const message = `👺 ${m.act === 'morph' ? '' : `${akajinName(akajin)}：`}${m.text}`;
     set({
       phase: 'mischief',
       mischief: m,
-      akajin: { ...akajin, months: akajin.months + 1 },
+      akajin: afterMischief(akajin, m),
       branches: branches2,
       lines: liveLines(st.lines, branches2),
       players: players.map((p) =>
@@ -1742,9 +1766,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
           ? {
               ...p,
               cash: p.cash + m.cash,
+              debt: p.debt + m.debt,
+              position: m.to ?? p.position,
               cards: p.cards.filter((_, i) => i !== m.dropCard),
             }
-          : p,
+          : {
+              ...p,
+              cash: p.cash - (m.hits.find((h) => h.id === p.id)?.amount ?? 0),
+            },
       ),
       log: appendLog(log, st.turn, message, 'event', me.id),
       message,
@@ -1944,10 +1973,10 @@ function passAkajin(
     players.filter((p) => p.id !== me.id && !p.bankrupt && p.position === nid),
   );
   if (akajin.holderId === me.id) {
-    return met.length > 0 ? { holderId: met[0].id, months: 0 } : akajin;
+    return met.length > 0 ? moveAkajin(akajin, met[0].id) : akajin;
   }
   return met.some((p) => p.id === akajin.holderId)
-    ? { holderId: me.id, months: 0 }
+    ? moveAkajin(akajin, me.id)
     : akajin;
 }
 
@@ -1967,7 +1996,7 @@ function arrive(set: SetState, get: GetState): void {
   const akajin2 = passAkajin(akajin, me, players, movePath.slice(1));
   let passMsg = '';
   if (akajin && akajin2 && akajin2.holderId !== akajin.holderId) {
-    passMsg = `👺 アカジンが ${nameOf(players, akajin2.holderId)}にとりついた！ `;
+    passMsg = `👺 ${akajinName(akajin2)}が ${nameOf(players, akajin2.holderId)}にとりついた！ `;
     log2 = appendLog(log2, turn, passMsg.trim(), 'event', akajin2.holderId);
   }
 
@@ -1995,7 +2024,10 @@ function arrive(set: SetState, get: GetState): void {
       square = {
         kind: 'spa',
         amount: spaBonus(turn),
-        akajin: akajin2?.holderId === me.id ? akajinName(akajin2) : null,
+        akajin:
+          akajin2?.holderId === me.id && !isLucky(akajin2)
+            ? akajinName(akajin2)
+            : null,
       };
     } else if (node.kind === 'shop') {
       square = {
@@ -2098,7 +2130,7 @@ function enterStation(set: SetState, get: GetState, paid: boolean): void {
       log2 = appendLog(
         log2,
         turn,
-        `👺 アカジンが ${nameOf(players, akajinTo)}にとりついた！`,
+        `👺 ${akajin?.holderId === akajinTo ? akajinName(akajin) : akajinName(sendAkajin(akajin, akajinTo))}が ${nameOf(players, akajinTo)}にとりついた！`,
         'event',
         akajinTo,
       );
@@ -2110,8 +2142,8 @@ function enterStation(set: SetState, get: GetState, paid: boolean): void {
       ),
       akajin: akajinTo
         ? akajin?.holderId === akajinTo
-          ? akajin // 同じ相手なら居座り続ける（大アカジンへの成長も続く）
-          : { holderId: akajinTo, months: 0 }
+          ? akajin // 同じ相手なら居座り続ける
+          : sendAkajin(akajin, akajinTo)
         : akajin,
       destination: nextDestination,
       log: log2,

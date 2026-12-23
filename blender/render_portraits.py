@@ -134,8 +134,8 @@ if hasattr(scene.eevee, "use_raytracing"):
     scene.eevee.use_raytracing = True
 
 tint("Team", TEAM[0])
-shoot(["akajin"], "akajin.webp", math.radians(14), 384)
-shoot(["akajin_big"], "akajin_big.webp", math.radians(14), 448)
+for f in ("normal", "big", "revo", "chain", "bubble", "tobashi", "black"):
+    shoot([f"por_{f}"], f"ak_{f}.webp", math.radians(14), 384)
 shoot(["train_loco"], "train.webp", math.radians(38), 512)
 for i, c in enumerate(TEAM):
     tint("Team", c)

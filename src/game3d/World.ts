@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CITIES, NODES, NODE_BY_ID } from '@/game/mapData';
 import { GRID_COLS, GRID_ROWS } from '@/game/boardData';
-import { isBig } from '@/game/akajin';
+import { formOf, isLucky, type AkajinForm } from '@/game/akajin';
+import { AkajinShow, idleImp } from './akajin';
+import { Imp } from './imp';
 import { onMapCommand, type MapCommand } from '@/game/mapControl';
 import { stepOrBack } from '@/game/moveInput';
 import { neighborsOf } from '@/game/pathfind';
@@ -118,7 +120,12 @@ export class World {
   private stepsLabel!: TextSprite;
   private goal!: THREE.Group;
   private goalBeam!: THREE.Mesh;
-  private akajin!: { small: THREE.Group; big: THREE.Group };
+  private imp!: Imp;
+  private show!: AkajinShow;
+  /** 芝居の見せ場まで取っておく、お金の表示。 */
+  private unpaid: (() => void) | null = null;
+  /** 道づれの全員を収めるカメラ。 */
+  private showShot: Shot | null = null;
   private particles!: THREE.Points;
   private readonly puffs: { mesh: THREE.Mesh; life: number }[] = [];
 
@@ -213,6 +220,17 @@ export class World {
     this.duels.onLand = (id) => this.landTrain(id);
     this.duels.preload();
     this.scene.add(this.duels.group);
+    this.show = new AkajinShow(assets, this.sparks, this.money);
+    this.show.onImpact = this.duels.onImpact;
+    this.show.onMoney = () => {
+      this.unpaid?.();
+      this.unpaid = null;
+    };
+    this.show.onLand = (id) => this.landTrain(id);
+    this.show.onShop = () => this.syncBranches(useGameStore.getState(), false);
+    this.show.onGray = () => (this.gray = 1.6);
+    this.show.onText = (text, good, x, z) => this.float(text, good, x, z);
+    this.scene.add(this.show.group);
     this.scene.add(this.money.group, this.life.group, this.net.group);
     this.dynamic.add(this.branches, this.highlights, this.arrows);
     this.buildLabels();
@@ -323,11 +341,8 @@ export class World {
     this.goal.add(this.goalBeam);
     this.dynamic.add(this.goal);
 
-    this.akajin = {
-      small: this.assets.make('akajin'),
-      big: this.assets.make('akajin_big'),
-    };
-    this.dynamic.add(this.akajin.small, this.akajin.big);
+    this.imp = new Imp(this.assets);
+    this.dynamic.add(this.imp.group);
 
     const puffGeo = new THREE.IcosahedronGeometry(0.2, 1);
     for (let i = 0; i < 14; i++) {
@@ -370,8 +385,10 @@ export class World {
     this.prev = s;
 
     this.syncDuel(s, p, first);
+    this.syncMischief(s, p, first);
     this.syncTrains(s, first);
-    if (first || s.branches !== p.branches) this.syncBranches(s, first);
+    if ((first || s.branches !== p.branches) && !this.show.holdsShops)
+      this.syncBranches(s, first);
     this.syncLines(s, p, first);
     if (first || s.destination !== p.destination) {
       this.goal.visible = !!s.destination;
@@ -433,6 +450,41 @@ export class World {
     this.duels.start(d, from, to, shot.dist ?? 20, isCalm());
   }
 
+  /** アカジンの悪さが始まったら芝居を組み、番が進んだら片づける。 */
+  private syncMischief(s: GameStore, p: GameStore, first: boolean): void {
+    if (s.mischief === p.mischief && !first) return;
+    if (this.show.active) {
+      this.show.finish();
+      this.showShot = null;
+      this.day.setHold(null);
+    }
+    const m = s.mischief;
+    const train = m && this.trains.get(m.playerId);
+    if (!m || !train || first || !s.started) return;
+    const was: AkajinForm = p.akajin ? formOf(p.akajin) : 'normal';
+    const hits = m.hits.flatMap((h) => this.trains.get(h.id) ?? []);
+    const at = (id: string | null, dx = 0, dz = 0) =>
+      id && NODE_BY_ID[id] ? { x: nodeX(id) + dx, z: nodeZ(id) + dz } : null;
+    if (hits.length > 0)
+      this.showShot = this.fitShot(
+        [train, ...hits].flatMap((t) => [
+          new THREE.Vector3(t.head.x, 0, t.head.y),
+          new THREE.Vector3(t.head.x, 3.4, t.head.y),
+        ]),
+        true,
+      );
+    this.show.start(m, was, {
+      imp: this.imp,
+      train,
+      hits,
+      shop: at(m.soldCity, SHOP.dx, SHOP.dz),
+      to: at(m.to),
+      dist: this.showShot?.dist,
+    });
+    for (const t of this.talks) t.t = 99;
+    if (this.show.dark) this.day.setHold(0.86);
+  }
+
   /** 光になって飛んだ列車を、新しい場所に置く。 */
   private landTrain(id: string): void {
     const s = useGameStore.getState();
@@ -463,7 +515,8 @@ export class World {
     for (const { p, active } of order) {
       const t = this.trains.get(p.id)!;
       t.group.visible = !p.bankrupt;
-      if (p.bankrupt || this.duels.holds(p.id)) continue;
+      if (p.bankrupt || this.duels.holds(p.id) || this.show.holds(p.id))
+        continue;
       const slot = count.get(p.position) ?? 0;
       count.set(p.position, slot + 1);
       t.setSlot(slot, active);
@@ -670,48 +723,12 @@ export class World {
   // ============================================================ 出来事への反応
   private react(s: GameStore, p: GameStore): void {
     const cur = s.players[s.currentPlayerIndex];
-    // お金の増減：コインとお札、数字を列車の上に出す
-    if (s.phase !== 'gameover') {
-      const plus: { t: Train; d: number }[] = [];
-      const minus: { t: Train; d: number }[] = [];
-      for (const [i, q] of s.players.entries()) {
-        const d = q.cash - (this.prevCash.get(q.id) ?? q.cash);
-        const t = this.trains.get(q.id);
-        if (!t || Math.abs(d) < 10_000) continue;
-        (d > 0 ? plus : minus).push({ t, d });
-        const { x, z } = t.group.position;
-        this.float(
-          `${d > 0 ? '+' : '−'}${formatMan(Math.abs(d))}`,
-          d > 0,
-          x,
-          z + i * 0.02,
-        );
-        if (d > 0) t.joy();
-      }
-      const fee = p.phase === 'pay' && minus.length === 1;
-      if (fee && plus.length === 1)
-        this.money.fly(
-          minus[0].t.group.position.clone(),
-          plus[0].t.group.position.clone(),
-          12,
-        );
-      else {
-        for (const { t, d } of plus)
-          this.money.burst(
-            'coin',
-            t.group.position.x,
-            t.group.position.z,
-            d > 2e6 ? 26 : 14,
-          );
-        for (const { t, d } of minus)
-          this.money.burst(
-            'bill',
-            t.group.position.x,
-            t.group.position.z,
-            d < -2e6 ? 20 : 9,
-          );
-      }
-    }
+    // 悪さで動いたお金は、芝居の見せ場に合わせて出す
+    if (s.phase === 'mischief' && p.phase !== 'mischief') {
+      const was = new Map(this.prevCash);
+      this.unpaid = () => this.showMoney(s, was, false);
+    } else if (s.phase !== 'gameover')
+      this.showMoney(s, this.prevCash, p.phase === 'pay');
     if (s.phase !== p.phase) {
       if (s.phase === 'arrival') {
         this.fireworksUntil = this.time + 9;
@@ -719,10 +736,6 @@ export class World {
         this.trains.get(cur.id)?.joy();
       }
       if (p.phase === 'arrival') this.day.setHold(null);
-      if (s.phase === 'mischief') {
-        this.shake = s.mischief?.big ? 0.9 : 0.45;
-        this.post?.flash('#c8102e', 0.4);
-      }
       if (s.phase === 'square' && s.square?.kind === 'minus') this.shake = 0.35;
       if (s.phase === 'gameover') {
         const w = s.players.find((q) => q.id === s.winnerId);
@@ -771,6 +784,53 @@ export class World {
     }
     const said = lineFor(s, p);
     if (said) this.talk(said.playerId, said.text);
+  }
+
+  /** お金の増減：コインとお札、数字を列車の上に出す。 */
+  private showMoney(
+    s: GameStore,
+    was: Map<string, number>,
+    paying: boolean,
+  ): void {
+    const plus: { t: Train; d: number }[] = [];
+    const minus: { t: Train; d: number }[] = [];
+    for (const [i, q] of s.players.entries()) {
+      const d = q.cash - (was.get(q.id) ?? q.cash);
+      const t = this.trains.get(q.id);
+      if (!t || Math.abs(d) < 10_000) continue;
+      (d > 0 ? plus : minus).push({ t, d });
+      const { x, z } = t.group.position;
+      this.float(
+        `${d > 0 ? '+' : '−'}${formatMan(Math.abs(d))}`,
+        d > 0,
+        x,
+        z + i * 0.02,
+      );
+      if (d > 0) t.joy();
+    }
+    const fee = paying && minus.length === 1;
+    if (fee && plus.length === 1)
+      this.money.fly(
+        minus[0].t.group.position.clone(),
+        plus[0].t.group.position.clone(),
+        12,
+      );
+    else {
+      for (const { t, d } of plus)
+        this.money.burst(
+          'coin',
+          t.group.position.x,
+          t.group.position.z,
+          d > 2e6 ? 26 : 14,
+        );
+      for (const { t, d } of minus)
+        this.money.burst(
+          'bill',
+          t.group.position.x,
+          t.group.position.z,
+          d < -2e6 ? 20 : 9,
+        );
+    }
   }
 
   private float(text: string, good: boolean, x: number, z: number): void {
@@ -1163,7 +1223,7 @@ export class World {
         night: this.day.night,
         tilt: !s.started
           ? 1.25
-          : this.frameShot || this.duelShot
+          : this.frameShot || this.duelShot || this.show.active
             ? 0
             : map
               ? 0.25
@@ -1190,7 +1250,14 @@ export class World {
       return { pitch: 0.46, yaw: 0.5 + this.time * 0.16, dist: 15 };
     if (s.phase === 'gameover')
       return { pitch: 0.5, yaw: this.time * 0.1, dist: 20 };
-    if (s.phase === 'mischief') return { pitch: 0.7, yaw: -0.3, dist: 13 };
+    if (this.show.active)
+      return (
+        this.showShot ?? {
+          pitch: this.show.pitch,
+          yaw: 0,
+          dist: this.show.zoom,
+        }
+      );
     return null;
   }
 
@@ -1202,6 +1269,11 @@ export class World {
         (useSettingsStore.getState().gameSpeed || 1) *
         (s.fastForward ? FAST_FORWARD : 1),
       this.camera,
+    );
+    this.show.update(
+      dt *
+        (useSettingsStore.getState().gameSpeed || 1) *
+        (s.fastForward ? FAST_FORWARD : 1),
     );
     if (this.duelShot && !this.duels.active) {
       this.duelShot = null;
@@ -1221,6 +1293,8 @@ export class World {
     if (!s.started) this.tour();
     else if (this.frameShot?.focus) this.focusTo.copy(this.frameShot.focus);
     else if (this.duelShot?.focus) this.focusTo.copy(this.duelShot.focus);
+    else if (mode === 'follow' && this.show.active)
+      this.focusTo.copy(this.showShot?.focus ?? this.show.focus);
     else if (mode === 'follow' && now > this.peekUntil && me)
       // 駅のメニューが下半分を覆うので、列車が上に見えるようにずらす
       this.focusTo.set(
@@ -1235,7 +1309,7 @@ export class World {
         -dt *
           (!s.started
             ? 0.5
-            : this.step || this.duelShot
+            : this.step || this.duelShot || this.show.active
               ? 9
               : this.frameShot
                 ? 2.4
@@ -1357,7 +1431,7 @@ export class World {
     // 目的地・矢印・輪のゆれ
     const wave = Math.sin(this.time * 4);
     this.goalBeam.scale.setScalar(1 + wave * 0.06);
-    const near = this.dist < 45;
+    const near = this.dist < 45 && !this.show.active;
     this.specialLabels.visible = near;
     if (near !== this.labels[0].sprite.visible)
       for (const l of this.labels) l.sprite.visible = near;
@@ -1376,24 +1450,25 @@ export class World {
 
     // アカジンは客車のうしろをふわふわついてくる
     const holder = s.akajin ? this.trains.get(s.akajin.holderId) : undefined;
-    const big = !!s.akajin && isBig(s.akajin);
-    this.akajin.small.visible = !!holder && !big;
-    this.akajin.big.visible = !!holder && big;
-    if (holder) {
-      const a = big ? this.akajin.big : this.akajin.small;
+    this.imp.group.visible = !!holder || this.show.active;
+    if (holder && s.akajin && !this.show.active) {
+      const { group } = this.imp;
       const k = holder.group.scale.x;
       const tx =
         holder.group.position.x + holder.car.position.x * k * 1.55 - 0.1;
       const tz =
         holder.group.position.z + holder.car.position.z * k * 1.55 + 0.35;
-      const far = Math.hypot(a.position.x - tx, a.position.z - tz) > 12;
+      const far = Math.hypot(group.position.x - tx, group.position.z - tz) > 12;
       const f = far ? 1 : 1 - Math.exp(-dt * 6);
-      a.position.x += (tx - a.position.x) * f;
-      a.position.z += (tz - a.position.z) * f;
-      a.position.y = 0.3 + Math.abs(Math.sin(this.time * 3.2)) * 0.28;
-      a.rotation.y = Math.sin(this.time * 1.6) * 0.35;
-      a.scale.setScalar(0.85);
+      group.position.x += (tx - group.position.x) * f;
+      group.position.z += (tz - group.position.z) * f;
+      group.position.y = 0.3 + Math.abs(Math.sin(this.time * 3.2)) * 0.28;
+      group.rotation.set(0, Math.sin(this.time * 1.6) * 0.35, 0);
+      group.scale.setScalar(0.85);
+      this.imp.setForm(formOf(s.akajin));
+      idleImp(this.imp, this.time, isLucky(s.akajin));
     }
+    this.imp.update(dt, this.time);
 
     for (const p of this.puffs) {
       if (p.life <= 0) continue;

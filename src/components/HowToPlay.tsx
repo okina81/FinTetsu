@@ -6,7 +6,6 @@ import {
   victoryAssetsOf,
 } from '@/store/gameStore';
 import { LOAN_RATE } from '@/game/finance';
-import { BIG_AFTER } from '@/game/akajin';
 import { HAND_MAX } from '@/game/handCards';
 import { Backdrop, Win, Z } from './Window';
 
@@ -92,11 +91,13 @@ const PAGES: { title: string; img?: string; body: ReactNode[] }[] = [
   },
   {
     title: 'お邪魔なアカジン',
-    img: '/img/akajin.webp',
+    img: '/img/ak_normal.webp',
     body: [
       'とりつかれると、番の終わりごとにムダづかいやカードすてなどの悪さをします。',
       'ほかの社長とすれちがえば、なすりつけられます。',
-      `${BIG_AFTER}回悪さをされると大アカジンに化けて、店を勝手に売ることも…。`,
+      '長くとりつかれると、ある月とつぜん変身します。姿は6つで、悪さもそれぞれちがいます。',
+      '店を売る大アカジン、借金をころがすリボジン、取引先まで道づれにするレンサジン…。',
+      '黒字の福の神「クロジン」が出たら大当たり。すれちがって、うばいとろう。',
     ],
   },
   {

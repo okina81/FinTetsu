@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FORMS, formOf } from '@/game/akajin';
 import { formatMan, useGameStore } from '@/store/gameStore';
 import { economyLabel, type EconomyLevel } from '@/game/finance';
 import { useForecast, lineIncome } from '@/hooks/useForecast';
@@ -199,7 +200,10 @@ function PlayerRow({
   seat: number;
 }) {
   const shown = useCountUp(assets);
-  const haunted = useGameStore((s) => s.akajin?.holderId === p.id);
+  const haunt = useGameStore((s) =>
+    s.akajin?.holderId === p.id ? formOf(s.akajin) : null,
+  );
+  const haunted = haunt != null && haunt !== 'black';
   return (
     <span
       className={`flex items-center gap-1.5 rounded-lg border-2 px-1.5 py-0.5 text-[11px] text-white transition-transform sm:text-sm ${active ? 'border-gold sm:-translate-x-2' : 'border-white/80'}`}
@@ -211,16 +215,23 @@ function PlayerRow({
       <span className="w-4 text-center font-display sm:w-5">{rank}</span>
       <Face
         seat={seat}
-        mood={p.bankrupt || haunted ? 'sad' : rank === 1 ? 'happy' : 'normal'}
+        mood={
+          p.bankrupt || haunted
+            ? 'sad'
+            : rank === 1 || haunt
+              ? 'happy'
+              : 'normal'
+        }
         className="-my-0.5 h-6 w-6 sm:-my-1 sm:h-9 sm:w-9"
       />
       <span className="row-name min-w-0 max-w-[5em] truncate sm:w-[7em] sm:max-w-none">
         {p.name}
       </span>
-      {haunted && (
+      {haunt && (
         <img
-          src="/img/akajin.webp"
-          alt="アカジンがついている"
+          src={`/img/ak_${haunt}.webp`}
+          alt={`${FORMS[haunt].name}がついている`}
+          title={`${FORMS[haunt].name}：${FORMS[haunt].hint}`}
           className="-my-1 h-5 w-5 sm:h-6 sm:w-6"
         />
       )}

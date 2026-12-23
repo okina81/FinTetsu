@@ -38,8 +38,6 @@ export function useAudio(): void {
           SQUARE_SOUND[next.square.kind]();
         } else if (next.phase === 'arrival') {
           sfx.goal();
-        } else if (next.phase === 'mischief') {
-          sfx.akajin();
         } else if (next.phase === 'settlement') {
           sfx.paper();
         } else if (next.phase === 'sos') {

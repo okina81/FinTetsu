@@ -1,7 +1,7 @@
 import { useSettingsStore } from '@/store/settingsStore';
 import { useGameStore, type GameStore } from '@/store/gameStore';
 import type { EconomyLevel } from '@/game/finance';
-import { isBig } from '@/game/akajin';
+import { isScary } from '@/game/akajin';
 import { seasonOf, type Season } from '@/game/calendar';
 import {
   SONGS,
@@ -82,7 +82,7 @@ export function songFor(
   if (!s.started) return 'title';
   if (s.phase === 'gameover') return 'result';
   if (s.phase === 'settlement') return 'settle';
-  if (s.akajin && isBig(s.akajin)) return 'akajin';
+  if (s.akajin && isScary(s.akajin)) return 'akajin';
   return seasonOf(s.turn);
 }
 
