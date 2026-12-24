@@ -11,7 +11,6 @@ import {
 } from './cpuPersona';
 import { arrivalBonus } from './destination';
 import { ownersOf, type LinkOption } from './domino';
-import { LOAN_ROUND } from './finance';
 import {
   HAND_CARDS,
   HAND_MAX,
@@ -41,7 +40,7 @@ export function personaOf(s: GameStore): CpuPersona {
 
 const meOf = (s: GameStore) => s.players[s.currentPlayerIndex];
 
-/** 次の締め日に要るお金（受け取れる売掛金は差し引く）。 */
+/** 次の集金日に要るお金（受け取れるあとでもらうお金は差し引く）。 */
 function closingNeed(s: GameStore, id: string): number {
   const a = s.forecast().accounts.find((x) => x.playerId === id);
   return a ? a.due + a.prepay + a.fixed + a.loss - a.collected : 0;
@@ -51,7 +50,7 @@ function closingNeed(s: GameStore, id: string): number {
 const keepOf = (s: GameStore, p: CpuPersona): number =>
   p.cashReserve + Math.max(0, closingNeed(s, meOf(s).id)) * p.caution;
 
-/** 残りの締め日の回数。 */
+/** 残りの集金日の回数。 */
 const closingsLeft = (s: GameStore): number =>
   Math.floor((s.config.maxTurn - nextClosing(s.turn)) / 3) + 1;
 
@@ -131,7 +130,7 @@ function harm(s: GameStore, id: HandCardId, vic: Player): number {
   const need = Math.max(0, closingNeed(s, vic.id));
   switch (id) {
     case 'claim': {
-      // 締め日に払えなくなる額なら、倒産までねらえる
+      // 集金日に払えなくなる額なら、倒産までねらえる
       const amount = claimOf(s, vic);
       return amount * (need + amount > vic.cash ? 2 : 1);
     }
@@ -342,7 +341,7 @@ export function decideChoice(
         s.chooseSquare(me.cash - q.price >= keepOf(s, persona) ? 1 : 0);
       s.chooseSquare(0);
     } else {
-      // 線の見込みは、残りの締め日ぶんまで（先のことは割り引く）
+      // 線の見込みは、残りの集金日ぶんまで（先のことは割り引く）
       const o = q.canLink ? s.linkChoices()[0] : undefined;
       const worth = o ? o.creditGain * Math.min(4, closingsLeft(s)) : 0;
       s.chooseSquare(worth > q.amount ? 1 : 0);
@@ -381,7 +380,6 @@ export function runCpuActions(get: Get, persona?: CpuPersona): void {
     decideAction(before, persona);
     if (get().players === before.players) break;
   }
-  repay(get, persona);
 }
 
 /** 倒れそうな取引先との掛けの線を切る（hard は必ず、normal は気づけば）。 */
@@ -403,45 +401,21 @@ function cutBadLines(get: Get): void {
   }
 }
 
-/** あまったお金で借入を返す。 */
-function repay(get: Get, persona?: CpuPersona): void {
-  const s = get();
-  const me = meOf(s);
-  const spare = me.cash - keepOf(s, persona ?? personaOf(s)) - 3_000_000;
-  if (s.phase === 'action' && me.debt > 0 && spare > 0) s.repayLoan(spare);
-}
-
-/** CPU が買収を検討する拠点レベルの下限（育った店だけを狙う）。 */
+/** CPU が買収を検討する店レベルの下限（育った店だけを狙う）。 */
 const ACQUIRE_MIN_LEVEL = 3;
 
-/** 投資を 1 つ：SaaS → 買収 → 出店 → 強化 → DX → 地域育成。 */
+/** 投資を 1 つ：買収 → 出店 → 強化。 */
 export function decideAction(
   s: GameStore,
   persona: CpuPersona = personaOf(s),
 ): void {
   const me = meOf(s);
   const a = s.actionAt(me.id);
-  const shops = Object.values(s.branches).filter(
-    (b) => b.ownerId === me.id,
-  ).length;
   const keep = keepOf(s, persona);
   const afford = (cost: number) => me.cash - cost >= keep;
   const chance = (key: string, p: number) => randOf(s, key) < p;
   const here = s.branches[me.position];
 
-  /** 少し足りないとき、性格に応じて借りて埋める。借りたら true。 */
-  const borrowFor = (cost: number): boolean => {
-    if (!a.canBorrow || !chance('borrow', persona.borrowAppetite)) return false;
-    const need = Math.ceil((cost + keep - me.cash) / LOAN_ROUND) * LOAN_ROUND;
-    if (need <= 0 || need > a.borrowLimit) return false;
-    s.borrow(need);
-    return true;
-  };
-
-  if (!a.saas && shops >= persona.saasMinBranches && afford(2_500_000)) {
-    s.toggleSaas();
-    return;
-  }
   if (
     a.acquireCost > 0 &&
     here &&
@@ -449,11 +423,9 @@ export function decideAction(
     chance('acquire', persona.acquireChance)
   ) {
     if (afford(a.acquireCost)) return s.acquireBranch();
-    if (borrowFor(a.acquireCost)) return;
   }
   if (!here && a.buildCost > 0 && CITY_BY_ID[me.position]) {
     if (afford(a.buildCost)) return s.buildBranch();
-    if (borrowFor(a.buildCost)) return;
   }
   if (
     here?.ownerId === me.id &&
@@ -461,21 +433,7 @@ export function decideAction(
     chance('upgrade', persona.upgradeChance)
   ) {
     if (afford(a.upgradeCost)) return s.upgradeBranch();
-    if (borrowFor(a.upgradeCost)) return;
   }
-  if (
-    a.canInvestDX &&
-    shops >= 3 &&
-    afford(a.dxCost) &&
-    chance('dx', persona.dxChance)
-  )
-    return s.investDX();
-  if (
-    a.canDevelop &&
-    afford(a.developCost) &&
-    chance('develop', persona.developChance)
-  )
-    s.developCity();
 }
 
 /**

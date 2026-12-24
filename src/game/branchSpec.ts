@@ -1,14 +1,14 @@
 import type { BranchSpec } from './types';
 
 /**
- * 拠点（店舗）レベル表。金額は円。
+ * 店（店舗）レベル表。金額は円。
  *   cost    : 出店 / 強化費（駅のタイプごとの地価倍率が掛かる）
  *   fee     : 他社の社長が止まったときの取引額（仕入れ・利用代金）
  *   revenue : 月次収益。3 月の決算で SETTLEMENT_MONTHS か月分がまとめて入る
  *
  * 盤面の約 2/3 は駅以外のマスなので、他社駅に止まる機会は 1 ゲーム 7〜9 回と
- * 少ない。そのぶん fee は「現金で払うか、掛けにして締め日に賭けるか」を
- * 迷う重さにしている。revenue は取引線の額のもとにもなる（game/domino.ts）。
+ * 少ない。そのぶん fee は「現金で払うか、掛けにして集金日に賭けるか」を
+ * 迷う重さにしている。revenue は線の額のもとにもなる（game/domino.ts）。
  * いじったら balanceSim.test.ts で確認すること。
  */
 export const BRANCH_SPECS: Record<1 | 2 | 3 | 4 | 5, BranchSpec> = {

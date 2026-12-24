@@ -18,7 +18,11 @@ export function useCinema(): void {
         s.phase === 'roll' &&
         s.currentPlayerIndex === 0 &&
         (!p.started || p.phase === 'gameover');
-      const next = s.started && p.phase === 'arrival' && s.phase !== 'arrival';
+      const next =
+        s.started &&
+        !s.config.lesson &&
+        p.phase === 'arrival' &&
+        s.phase !== 'arrival';
       // ライバルが着いたときは、抽選をはぶいて結果だけ見せる
       if (s.destination && (opening || next))
         setCinema(

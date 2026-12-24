@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatMan, useGameStore } from '@/store/gameStore';
+import { useAdvice } from '@/hooks/useAdvice';
+import { useAutoNext } from '@/hooks/useAutoNext';
 import { useCountUp } from '@/hooks/useCountUp';
 import { useInputLayer } from '@/input/input';
 import { useViewStore } from '@/store/viewStore';
@@ -24,7 +26,7 @@ import { MischiefOverlay } from './Mischief';
 import { AirportSheet, LotterySheet, ShopSheet, SpaSheet } from './Squares';
 import { newsOf } from '@/game/squares';
 import { MonthPips } from './Glyphs';
-import { Tip } from './Tip';
+import { Star } from './Guide';
 import { Boss, Face, Icon, useSeat, type IconName } from './Art';
 
 /** 人間の番だけ「次へ」を出す。CPU の番は useCpuController が閉じる。 */
@@ -76,6 +78,7 @@ function SquareOverlay() {
   const sq = useGameStore((s) => s.square);
   const choose = useGameStore((s) => s.chooseSquare);
   const turn = useGameStore((s) => s.turn);
+  const best = useAdvice().square;
   const me = useActor();
   if (!sq || !me) return null;
   if (sq.kind === 'airport') return <AirportSheet sq={sq} />;
@@ -91,10 +94,15 @@ function SquareOverlay() {
             <button
               key={id}
               type="button"
-              data-first={i === 0 || undefined}
+              data-first={i === (best ?? 0) || undefined}
               onClick={() => choose(i)}
-              className="w-36 rounded-2xl p-1.5 outline-none transition focus:-translate-y-1 focus:bg-gold sm:w-44"
+              className="relative w-36 rounded-2xl p-1.5 outline-none transition focus:-translate-y-1 focus:bg-gold sm:w-44"
             >
+              {i === best && (
+                <span className="absolute -top-3 left-1/2 z-10 -translate-x-1/2">
+                  <Star />
+                </span>
+              )}
               <HandCardFace id={id} />
             </button>
           ))}
@@ -110,7 +118,6 @@ function SquareOverlay() {
   if (sq.kind === 'minus')
     return (
       <Sheet low tone="red" title="マイナスマス">
-        <Tip id="minus">手形は、あとで高く払う約束です。</Tip>
         <News text={newsOf(me.position, 'minus', turn)} />
         <MinusPicks amount={sq.amount} bill={sq.bill} />
       </Sheet>
@@ -120,25 +127,27 @@ function SquareOverlay() {
       <News text={newsOf(me.position, 'plus', turn)} />
       <div className="flex gap-2">
         <Pick
-          first
+          first={!best}
+          star={sq.canLink && best === 0}
           plus
-          title="現金"
+          title="お金をもらう"
           amount={`＋${formatMan(sq.amount)}`}
           onSelect={() => choose(0)}
         />
         {sq.canLink && (
           <Pick
+            star={best === 1}
             title={
               <>
                 <Icon name="link" className="-my-1 h-8 w-8" />
-                取引線
+                線をつなぐ
               </>
             }
             onSelect={() => choose(1)}
           >
             <span
               role="img"
-              aria-label="締め日のたびに入金"
+              aria-label="集金日のたびに入金"
               className="flex items-center gap-1 font-display text-lg text-plus"
             >
               ＋ <MonthPips left={2} /> ＋ <MonthPips left={2} /> ＋ …
@@ -281,6 +290,7 @@ function SettlementOverlay() {
   const st = useGameStore((s) => s.settlement);
   const close = useGameStore((s) => s.closeSettlement);
   const players = useGameStore((s) => s.players);
+  useAutoNext(close, 7000);
   const [grown, setGrown] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setGrown(true), 120);
@@ -386,7 +396,7 @@ function SettlementOverlay() {
                       線から {formatMan(r.domino)}
                     </span>
                     <span className="text-minus">
-                      締め日の支払い {formatMan(r.costs)}
+                      集金日に払った {formatMan(r.costs)}
                     </span>
                     <span>
                       前年から{diff >= 0 ? '＋' : '−'}
@@ -458,13 +468,15 @@ export function TurnBanner() {
 /** フェーズに応じた演出をひとつ出す。 */
 export function PhaseOverlay() {
   const phase = useGameStore((s) => s.phase);
-  const cpu = useActor()?.isCpu;
-  // 締め日・決算・目的地到着は全員で見る。ほかのライバルの番のことは、
+  const human = useActor()?.isCpu === false;
+  const auto = useViewStore((s) => s.auto !== 'off');
+  // 集金日・決算・目的地到着は全員で見る。ほかのライバルの番のことは、
   // 手を止めずに Ticker が知らせる
   const all =
     phase === 'closing' || phase === 'settlement' || phase === 'arrival';
   const mine =
-    !cpu &&
+    human &&
+    !auto &&
     (phase === 'square' ||
       phase === 'pay' ||
       phase === 'link' ||

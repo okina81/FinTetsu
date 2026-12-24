@@ -14,19 +14,19 @@ import {
 /**
  * 決済ドミノ — フィン鉄の中核。
  *
- * 店と店を「取引線」でつなぐと網になる。締め日（6・9・12・3 月の終わり）に、
+ * 店と店を「線」でつなぐと網になる。集金日（6・9・12・3 月の終わり）に、
  *   1. 全社がいっせいに支払う（掛けの代金・先払い・利息）
  *   2. 払えない会社は倒産し、その会社に触れている線が切れる。掛けの線の
  *      相手は損をかぶり、それで払えなくなれば次の会社も倒れる
  *   3. 残った網にお金が流れる。線と会社が多い網ほど、倍率が上がる
  *
  * もうけを増やす線が、そのまま倒産の通り道になる。どちらに転ぶかは
- * forecast（いまの状態で締め日が来たら）で、いつでも先に確かめられる。
+ * forecast（いまの状態で集金日が来たら）で、いつでも先に確かめられる。
  *
  * ここは全部、同じ入力なら同じ答えになる純粋関数。
  */
 
-/** 店と店を結ぶ取引線。持ち主は、両端の店の持ち主。 */
+/** 店と店を結ぶ線。持ち主は、両端の店の持ち主。 */
 export type Line = {
   id: string;
   a: string;
@@ -50,7 +50,7 @@ export const MIX_BONUS = 1.4;
 export const MULT_PER_LINE = 0.05;
 export const MULT_PER_COMPANY = 0.2;
 export const MULT_MAX = 2.5;
-/** SaaS の会費（締め日ごと）と、入金の上乗せ。 */
+/** SaaS の会費（集金日ごと）と、入金の上乗せ。 */
 export const SAAS_FEE = 400_000;
 export const SAAS_BONUS = 0.2;
 
@@ -184,18 +184,18 @@ export function lineProfit(s: DominoState, id: string): number {
   return sum;
 }
 
-/** 締め日の 1 社分の明細。 */
+/** 集金日の 1 社分の明細。 */
 export type Account = {
   playerId: string;
   cash: number;
-  /** 期日が来た買掛金。 */
+  /** 期日が来たあとで払うお金。 */
   due: number;
   prepay: number;
   /** 利息と SaaS の会費。 */
   fixed: number;
   /** 取引先の倒産でかぶった損。 */
   loss: number;
-  /** 期日が来て、実際に払ってもらえた売掛金。 */
+  /** 期日が来て、実際に払ってもらえたあとでもらうお金。 */
   collected: number;
   /** 足りずに銀行から借りた額。 */
   bridge: number;
@@ -236,7 +236,7 @@ const sum = <T>(xs: T[], f: (x: T) => number) =>
   xs.reduce((t, x) => t + f(x), 0);
 
 /**
- * 締め日を計算する。入金は「だれが払えたか」で決まり、払えたかは入金で
+ * 集金日を計算する。入金は「だれが払えたか」で決まり、払えたかは入金で
  * 決まるので、倒れる会社がなくなるまで繰り返して答えを求める。
  */
 export function closeBooks(s: DominoState, turn: number): ClosingReport {
@@ -352,7 +352,7 @@ export const REVIVE_CASH = 3_000_000;
 /** 倒産で消えるもの。 */
 const CLEAN = { debt: 0, saas: false, insured: false, boosted: false };
 
-/** 締め日の結果を盤面に反映する。 */
+/** 集金日の結果を盤面に反映する。 */
 export function applyClosing(
   s: DominoState,
   r: ClosingReport,
@@ -394,11 +394,11 @@ export function applyClosing(
 export type LinkOption = {
   a: string;
   b: string;
-  /** 相手の会社（自社どうしなら null）と、その格付け。 */
+  /** 相手の会社（自社どうしなら null）と、その信用。 */
   partnerId: string | null;
   rating: string | null;
   mixed: boolean;
-  /** 締め日ごとに増えるもうけ（先払いを引いた額）。 */
+  /** 集金日ごとに増えるもうけ（先払いを引いた額）。 */
   creditGain: number;
   cashGain: number;
   prepay: number;
@@ -413,7 +413,7 @@ export function linkOptions(
   max: number,
   at?: string,
 ): LinkOption[] {
-  // 倍増伝票は次の 1 回だけなので、「締め日ごとの見込み」には入れない
+  // 倍増伝票は次の 1 回だけなので、「集金日ごとの見込み」には入れない
   const s: DominoState = {
     ...now,
     players: now.players.map((p) => ({ ...p, boosted: false })),

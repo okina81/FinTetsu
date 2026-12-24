@@ -17,7 +17,7 @@ export type GameSnapshot = {
   players: Player[];
   branches: Record<string, Branch>;
   log: LogEntry[];
-  /** 締め日の記録。 */
+  /** 集金日の記録。 */
   dominoLog: DominoEntry[];
   config: GameConfig;
   /** 勝者 id（gameStore の winnerId）。 */
@@ -59,12 +59,12 @@ function didWin(s: GameSnapshot): boolean {
   return !!s.winnerId && s.winnerId === s.selfId;
 }
 
-/** 自分が保有する拠点数。 */
+/** 自分が保有する店数。 */
 function myBranchCount(s: GameSnapshot): number {
   return Object.values(s.branches).filter((b) => b.ownerId === s.selfId).length;
 }
 
-/** 自分が保有する拠点の最高レベル。 */
+/** 自分が保有する店の最高レベル。 */
 function myMaxBranchLevel(s: GameSnapshot): number {
   return Object.values(s.branches).reduce(
     (max, b) => (b.ownerId === s.selfId ? Math.max(max, b.level) : max),
@@ -75,7 +75,7 @@ function myMaxBranchLevel(s: GameSnapshot): number {
 const myself = (s: GameSnapshot): Player | undefined =>
   s.players.find((p) => p.id === s.selfId);
 
-/** 自分が一度でも借入したか（足りない分の自動の借入も含む）。 */
+/** 自分が一度でも借金したか（足りない分の自動の借金も含む）。 */
 function hasBorrowed(s: GameSnapshot): boolean {
   return !!myself(s)?.borrowed;
 }
@@ -153,31 +153,28 @@ export const ACHIEVEMENTS: Achievement[] = [
     id: 'rail-tycoon',
     icon: '🚄',
     title: '鉄道王',
-    description: '1ゲームで拠点を10ヶ所以上出店する',
+    description: '1ゲームで店を10か所以上に出す',
     isUnlocked: (s) => myBranchCount(s) >= 10,
   },
   {
     id: 'headquarters',
     icon: '🏢',
     title: '本社ビル',
-    description: 'Lv5の拠点（本社ビル級）を建てる',
+    description: 'いちばん大きな店を建てる',
     isUnlocked: (s) => myMaxBranchLevel(s) >= 5,
   },
   {
     id: 'leverage-management',
     icon: '📈',
-    title: 'レバレッジ経営',
-    description: '借入をした状態で勝利する',
-    isUnlocked: (s) => {
-      const me = selfOf(s);
-      return didWin(s) && !!me && me.debt > 0;
-    },
+    title: '借りて勝つ',
+    description: '借金をしたことのある社長が、勝利を収める',
+    isUnlocked: (s) => didWin(s) && hasBorrowed(s),
   },
   {
     id: 'debt-free',
     icon: '🧾',
-    title: '無借金経営',
-    description: '一度も借入せずに勝利する',
+    title: '借金なしの勝利',
+    description: '一度も借金せずに勝利する',
     isUnlocked: (s) => didWin(s) && !hasBorrowed(s),
   },
   {
@@ -190,8 +187,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   {
     id: 'ma-king',
     icon: '🤝',
-    title: 'M&A王',
-    description: '1ゲームで2回以上の買収（M&A）を行う',
+    title: '買い取り王',
+    description: '1回のゲームで、ライバルの店を2回以上買い取る',
     isUnlocked: (s) => acquisitionCount(s) >= 2,
   },
   {
@@ -205,7 +202,7 @@ export const ACHIEVEMENTS: Achievement[] = [
     id: 'domino-master',
     icon: '🔗',
     title: 'ドミノ職人',
-    description: '締め日の倍率2.2倍以上でお金を受け取る',
+    description: '集金日に、2.2倍以上にふえたお金を受け取る',
     isUnlocked: (s) =>
       s.dominoLog.some(
         (d) =>

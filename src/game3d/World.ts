@@ -83,6 +83,12 @@ const ACT_FOR: Record<LineKind, [Act, number?]> = {
   akajin: ['shock'],
 };
 
+/** れんしゅう中は、盤面を動かさない（教えている場所から目を離させない）。 */
+const inLesson = () => {
+  const s = useGameStore.getState();
+  return s.started && !!s.config.lesson;
+};
+
 /**
  * 3D 盤面。Zustand の gameStore を購読して表示に反映し、移動中は
  * pendingSteps を 1 歩ずつアニメーションして store.commitStep() で確定する。
@@ -174,7 +180,7 @@ export class World {
   private dist = 60;
   private distTo = ZOOM.follow;
   private peekUntil = 0;
-  /** 線を見せるカメラ（締め日の演出・線の相手選び）。 */
+  /** 線を見せるカメラ（集金日の演出・線の相手選び）。 */
   private frameShot: Shot | null = null;
   private frameAspect = 0;
   /** 演出の前に見ていた場所。 */
@@ -609,7 +615,7 @@ export class World {
     this.shopKey = next;
   }
 
-  /** 取引線。次の締め日で切れそうな線は、関係する値が変わったときだけ調べる。 */
+  /** 線。次の集金日で切れそうな線は、関係する値が変わったときだけ調べる。 */
   private syncLines(s: GameStore, p: GameStore, first: boolean): void {
     const moved =
       first ||
@@ -641,7 +647,7 @@ export class World {
     this.setFrame(p ? this.net.previewPoints() : null);
   }
 
-  /** 締め日の演出の進みに合わせる。 */
+  /** 集金日の演出の進みに合わせる。 */
   private onFlow(was: Flow | null): void {
     const f = useViewStore.getState().flow;
     this.net.setFlow(f);
@@ -784,7 +790,7 @@ export class World {
       (q, i) => q.bankrupt && !p.players[i]?.bankrupt,
     );
     if (down.length > 0) {
-      // 締め日の倒産は、演出でもう見せている
+      // 集金日の倒産は、演出でもう見せている
       if (p.phase !== 'closing') {
         this.shake = 1.2;
         this.gray = 2.4;
@@ -959,6 +965,8 @@ export class World {
     for (const n of neighborsOf(me.position)) {
       const to = NODE_BY_ID[n];
       const near = best.includes(n);
+      // れんしゅうでは、進む向きの矢印だけを出す
+      if (s.config.lesson && !near) continue;
       const m = new THREE.Mesh(
         ARROW_GEO,
         near ? ARROW_GOAL : n === back ? ARROW_BACK : ARROW_FWD,
@@ -976,8 +984,9 @@ export class World {
       m.userData.dir = [dc, dr];
       this.arrows.add(m);
     }
-    if (!s.highlightOn) return;
-    const opts = s.reachableNow();
+    const opts = s
+      .reachableNow()
+      .filter((o) => !s.config.lesson || o.dest === s.destination);
     if (opts.length === 0) return;
     const rings = new THREE.InstancedMesh(RING_GEO, RING_MAT, opts.length);
     opts.forEach((o, i) =>
@@ -1186,6 +1195,7 @@ export class World {
 
   private command(c: MapCommand): void {
     const view = useViewStore.getState();
+    if (inLesson() && c.type !== 'peek') return;
     if (c.type === 'zoom') this.zoomBy(c.delta > 0 ? 0.8 : 1.25);
     else if (c.type === 'pan') {
       view.setMode('map');
@@ -1263,13 +1273,13 @@ export class World {
       p.x = e.clientX;
       p.y = e.clientY;
       moved += Math.abs(dx) + Math.abs(dy);
-      if (pts.size === 2) {
+      if (pts.size === 2 && !inLesson()) {
         const d = spread();
         if (pinch > 0 && d > 0) this.zoomBy(pinch / d);
         pinch = d;
         return;
       }
-      if (moved < 8 || this.frameShot || this.duelShot) return;
+      if (moved < 8 || this.frameShot || this.duelShot || inLesson()) return;
       useViewStore.getState().setMode('map');
       // 指の下の地面がついてくる換算（奥行き方向は見下ろし角のぶん伸ばす）
       const perPx =
@@ -1288,6 +1298,7 @@ export class World {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (inLesson()) return;
         this.zoomBy(e.deltaY > 0 ? 1.12 : 0.89);
       },
       { passive: false },

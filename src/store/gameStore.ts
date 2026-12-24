@@ -63,7 +63,6 @@ import {
   buildCostFor,
   capitalRatioOf,
   clampEconomy,
-  developCostOf,
   economyLabel,
   LOAN_ROUND,
   marketValueOf,
@@ -80,7 +79,6 @@ import {
   linkOptions,
   ownersOf,
   portsOf,
-  SAAS_FEE,
   type ClosingReport,
   type Line,
   type LinkOption,
@@ -97,6 +95,7 @@ import {
 } from '@/game/destination';
 import { drawEventCard, type EventCard } from '@/game/eventCards';
 import { PERSONA_NAMES, CPU_STYLE_ORDER } from '@/game/cpuPersona';
+import { LESSON_RULES, lessonScene, lessonStep } from '@/game/lesson';
 import { storage } from '@/lib/persist';
 
 /** 到着時にイベントカードを引く確率（取引・目的地到着マスを除く）。 */
@@ -140,7 +139,7 @@ export type SquareChoice =
   | {
       kind: 'minus';
       amount: number;
-      /** 手形にして締め日に払うときの額。 */
+      /** 手形にして集金日に払うときの額。 */
       bill: number;
     }
   | { kind: 'card'; cards: HandCardId[] }
@@ -163,7 +162,7 @@ export type SquareChoice =
 export type Bill = {
   ownerId: string;
   cityId: string;
-  /** いま現金で払う額 / 掛けにして締め日に払う額。 */
+  /** いま現金で払う額 / 掛けにして集金日に払う額。 */
   cash: number;
   credit: number;
 };
@@ -179,14 +178,14 @@ export type LinkChoice = {
 /** 取引先が危ないときの知らせ。 */
 export type Sos = {
   partnerId: string;
-  /** 助けるのに要る現金 / 次の次の締め日に返ってくる額。 */
+  /** 助けるのに要る現金 / 次の次の集金日に返ってくる額。 */
   need: number;
   back: number;
   /** 何もしないと、自分がかぶりそうな損。 */
   loss: number;
 };
 
-/** 締め日 1 回分の記録（結果画面とグラフ用）。 */
+/** 集金日 1 回分の記録（結果画面とグラフ用）。 */
 export type DominoEntry = {
   turn: number;
   income: Record<string, number>;
@@ -212,7 +211,7 @@ export type SettlementRow = {
   revenue: number;
   /** この 1 年に、線から入ったお金。 */
   domino: number;
-  /** この 1 年の締め日に払ったお金（正の値）。 */
+  /** この 1 年の集金日に払ったお金（正の値）。 */
   costs: number;
   assets: number;
   /** 前年度末の総資産。 */
@@ -226,13 +225,17 @@ export type Settlement = {
   next: 'roll' | 'gameover';
 };
 
-/** 決算でまとめて入る売上＝拠点の月次収益 × この月数（12 より小さいのは経費差引後のため）。 */
+/** 補助金カードでもらえる額。 */
+export const grantAmount = (turn: number): number =>
+  1_500_000 + 1_000_000 * yearOf(turn);
+
+/** 決算でまとめて入る売上＝店の月次収益 × この月数（12 より小さいのは経費差引後のため）。 */
 export const SETTLEMENT_MONTHS = 4;
 /** 他社の駅の代金を掛けにしたときの上乗せ。 */
 export const CREDIT_MARKUP = 1.2;
 /** 赤マスの支払いを手形にしたときの上乗せ。 */
 export const BILL_MARKUP = 1.5;
-/** 取引先を助けたとき、次の次の締め日に戻る倍率。 */
+/** 取引先を助けたとき、次の次の集金日に戻る倍率。 */
 export const HELP_RETURN = 1.3;
 
 /** ログの保持上限（超えた分は古いものから捨てる）。 */
@@ -273,10 +276,10 @@ const liveLines = (lines: Line[], branches: Record<string, Branch>): Line[] => {
   return live.length === lines.length ? lines : live;
 };
 
-/** 拠点買収（M&A）のプレミアム倍率。時価に上乗せしないと売り手が応じない想定。 */
+/** 店買収（M&A）のプレミアム倍率。時価に上乗せしないと売り手が応じない想定。 */
 const ACQUIRE_PREMIUM = 1.3;
 
-/** 拠点買収（M&A）の価格＝時価 × 買収プレミアム。 */
+/** 店買収（M&A）の価格＝時価 × 買収プレミアム。 */
 function acquireCostOf(
   cityId: string,
   level: Branch['level'],
@@ -290,7 +293,7 @@ function acquireCostOf(
 
 /**
  * ゲームデザイン v0.8「決済ドミノ」。
- * ゲーム状態（Zustand）と、サイコロ→移動→目的地レース→拠点経済→勝敗のループ。
+ * ゲーム状態（Zustand）と、サイコロ→移動→目的地レース→店経済→勝敗のループ。
  *
  * 3D 盤面（game3d/World）と React（HUD・ボタン・結果表示）は同一のこのストアを
  * 購読する。CPU の自動操作は useCpuController（React 側）が駆動する。
@@ -329,18 +332,10 @@ const DEFAULT_CONFIG: GameConfig = {
 // 参考：地域金融機関が提供する経営支援SaaS（Big Advance／ココペリ）の座組み。
 // SaaS が「マッチング・DX支援・補助金情報」を束ね、DX と補助金を後押しする。
 
-/** DX 化の最大レベル。 */
-export const DX_MAX = 3;
-/** DX 化を 1 段上げる費用（レベル 1→3）。 */
-const DX_COSTS: Record<1 | 2 | 3, number> = {
-  1: 3_000_000,
-  2: 5_000_000,
-  3: 8_000_000,
-};
-/** DX 化 1 段ごとの全拠点売上ブースト（+10%）。拠点数が多いほど効く。 */
+/** DX 化 1 段ごとの全部の店売上ブースト（+10%）。店数が多いほど効く。 */
 const DX_BONUS = 0.1;
 
-/** SaaS 加入中、自社拠点に止まられたときの取引額（収入）の倍率（マッチング上乗せ）。 */
+/** SaaS 加入中、自社店に止まられたときの取引額（収入）の倍率（マッチング上乗せ）。 */
 const SAAS_MATCH_MULT = 1.25;
 /** 他社の店に止まったとき、現金なら払う額（純粋関数）。 */
 export const tollOf = (
@@ -356,17 +351,11 @@ const SUBSIDY_RATE_SAAS = 0.4;
 function subsidyFor(cost: number, saas: boolean): number {
   return Math.round(cost * (saas ? SUBSIDY_RATE_SAAS : SUBSIDY_RATE));
 }
-/** DX レベルに応じた全拠点売上の倍率。 */
+/** DX レベルに応じた全部の店売上の倍率。 */
 function dxMultiplier(dx: number): number {
   return 1 + dx * DX_BONUS;
 }
-/** 次の DX レベルへの費用（最大なら 0）。 */
-function dxCostOf(dx: number): number {
-  if (dx >= DX_MAX) return 0;
-  return DX_COSTS[(dx + 1) as 1 | 2 | 3];
-}
-
-/** 現金を増減する。足りない分は銀行の緊急融資（借入）になる。 */
+/** 現金を増減する。足りない分は銀行の緊急融資（借金）になる。 */
 function withCash(p: Player, delta: number): Player {
   const cash = p.cash + delta;
   return cash >= 0
@@ -404,7 +393,7 @@ function newPlayer(seat: number, name: string, cash: number): Player {
 
 /**
  * 開始時の盤面。全社が東京から出発し、近くの街に店 2 つと、それを結ぶ
- * 現金の線 1 本を持つ（最初の締め日から、線がお金になるのを見せる）。
+ * 現金の線 1 本を持つ（最初の集金日から、線がお金になるのを見せる）。
  * 1 年決戦は店・資金・カードが多く、全社が線でつながっている。店の街は種で決まる。
  */
 function setup(config: GameConfig, seed: number) {
@@ -471,19 +460,17 @@ export type GameStore = {
   movePath: string[];
   /** アニメーション待ちの移動キュー（次に踏む駅 id 列）。 */
   pendingSteps: string[];
-  /** 到達可能マスのハイライト表示（トグル・既定 OFF）。 */
-  highlightOn: boolean;
   /** おまかせ長押し中の早送りフラグ（アニメ速度アップ）。 */
   fastForward: boolean;
-  /** 都市 id -> 拠点。未出店は未登録。 */
+  /** 都市 id -> 店。未出店は未登録。 */
   branches: Record<string, Branch>;
-  /** 景気レベル（1 不況 〜 5 好況）。収益と拠点評価に影響。 */
+  /** 景気レベル（1 不況 〜 5 好況）。収益と店評価に影響。 */
   economy: EconomyLevel;
   /** 都市 id -> 地域育成（産業育成）の段数。収益ブースト。 */
   develop: Record<string, number>;
   /** 取引信用（売掛/買掛）の一覧（売り手→買い手のエッジ＝連鎖倒産の経路）。 */
   credits: TradeCredit[];
-  /** 店と店を結ぶ取引線。 */
+  /** 店と店を結ぶ線。 */
   lines: Line[];
   /** 乱数の種。同じ種なら同じ出目・同じ目的地になる。 */
   seed: number;
@@ -491,7 +478,7 @@ export type GameStore = {
   arrivals: number;
   /** この手番で線を張ったか（駅では 1 回だけ）。 */
   linked: boolean;
-  /** 締め日の記録。 */
+  /** 集金日の記録。 */
   dominoLog: DominoEntry[];
   /** 目的地レースの現在の目的地（cityId）。一番乗りでボーナス。 */
   destination: string | null;
@@ -516,7 +503,7 @@ export type GameStore = {
   bill: Bill | null;
   link: LinkChoice | null;
   sos: Sos | null;
-  /** 演出中の目的地到着 / 悪さ / 締め日 / 決算。 */
+  /** 演出中の目的地到着 / 悪さ / 集金日 / 決算。 */
   closing: ClosingReport | null;
   arrival: ArrivalResult | null;
   mischief: Mischief | null;
@@ -574,27 +561,14 @@ export type GameStore = {
   commitStep: () => void;
   /** 1 マス戻る（同一ターン内のみ）。 */
   stepBack: () => void;
-  setHighlightOn: (on: boolean) => void;
   setFastForward: (on: boolean) => void;
   buildBranch: () => void;
   upgradeBranch: () => void;
-  /** 自社拠点を時価で売却して現金化する（資金繰りの逃げ道／好況の売り抜け）。 */
+  /** 自社店を時価で売却して現金化する（資金繰りの逃げ道／好況の売り抜け）。 */
   sellBranch: (cityId: string) => void;
-  /** 現在地の他社拠点を時価×プレミアムで買収する（M&A）。 */
+  /** 現在地の他社店を時価×プレミアムで買収する（M&A）。 */
   acquireBranch: () => void;
-  /** 現在地の自社拠点で地域育成（産業育成）を行う。 */
-  developCity: () => void;
-  /** DX 化に投資して全拠点の売上を底上げする（補助金が一部戻る）。 */
-  investDX: () => void;
-  /** 経営支援SaaS（ビジネスマッチング）の加入 / 解約を切り替える。 */
-  toggleSaas: () => void;
-  /** 銀行から借入する（10万円単位・限度額まで）。現金が増え debt が増える。 */
-  borrow: (amount: number) => void;
-  /** 借入を任意返済する（現金から debt を減らす）。 */
-  repayLoan: (amount: number) => void;
-  /** 買掛金を、手持ちの現金で先に払う（期日の近い順）。 */
-  prepayCredits: () => void;
-  /** 引いたイベントカードの効果を適用し、行動フェーズへ進む。 */
+  /** 引いたイベントカードの効果を受ける。 */
   applyEventCard: () => void;
   endTurn: () => void;
   reset: () => void;
@@ -612,43 +586,32 @@ export type GameStore = {
   // --- セレクタ ---
   currentPlayer: () => Player;
   totalAssets: (playerId: string) => number;
-  /** プレイヤーの買掛金（取引信用の負債）の総額。 */
+  /** プレイヤーのあとで払うお金（取引信用の負債）の総額。 */
   payableOf: (playerId: string) => number;
   /** 手番の会社が、盤面のどこかに張れる線の候補（青マス用）。 */
   linkChoices: () => LinkOption[];
-  /** いまのまま次の締め日が来たら、どうなるか。 */
+  /** いまのまま次の集金日が来たら、どうなるか。 */
   forecast: () => ClosingReport;
-  /** プレイヤーの銀行借入残高。 */
+  /** プレイヤーの銀行借金の残り。 */
   debtOf: (playerId: string) => number;
-  /** 拠点の現在の時価（売却額）。未出店なら 0。 */
+  /** 店の現在の時価（売却額）。未出店なら 0。 */
   branchMarketValue: (cityId: string) => number;
-  /** プレイヤーの自己資本比率（0〜1）と信用格付け。 */
+  /** プレイヤーの自己資本比率（0〜1）と信用信用。 */
   capital: (playerId: string) => { ratio: number; rating: string };
   /** move フェーズ：残り歩数ちょうどで到達できる移動先（ハイライト用）。 */
   reachableNow: () => MoveOption[];
-  /** 現在地で人間が取れる行動（build / upgrade / develop / DX / SaaS / 買収 可否）。 */
+  /** 現在地で人間が取れる行動（出店・強化・線・買収の可否）。 */
   actionAt: (playerId: string) => {
     canBuild: boolean;
     canUpgrade: boolean;
-    canDevelop: boolean;
-    canInvestDX: boolean;
     /** この駅の店から、新しい線を張れるか。 */
     canLink: boolean;
     buildCost: number;
     upgradeCost: number;
-    developCost: number;
-    dxLevel: number;
-    dxCost: number;
-    saas: boolean;
-    saasFee: number;
-    /** 現在地の他社拠点を買収できるか（自社拠点・現金不足・拠点なしは不可）。 */
+    /** 現在地の他社店を買収できるか（自社店・現金不足・店なしは不可）。 */
     canAcquire: boolean;
     /** 買収費用（時価 × プレミアム）。買収不可なら 0。 */
     acquireCost: number;
-    /** 現在の追加借入可能額（10万円単位）。 */
-    borrowLimit: number;
-    /** 新規借入できるか（借入可能額 > 0）。 */
-    canBorrow: boolean;
   };
 };
 
@@ -694,7 +657,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
   dominoLog: [],
   players: setup(DEFAULT_CONFIG, 0).players,
   currentPlayerIndex: 0,
-  highlightOn: true,
   branches: {},
   economy: 3,
   develop: {},
@@ -753,6 +715,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ),
       assetHistory,
       message: `🎯 最初の目的地は${CITY_BY_ID[dest]?.name}！`,
+      ...(config.lesson && {
+        ...lessonScene(players),
+        message: 'チュートリアル：横浜をめざそう！',
+      }),
     });
     set({ turnStart: snapshotOf(get()) });
   },
@@ -878,25 +844,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
       extra.credits = credits.map((c) =>
         c.supplierId === me.id ? { ...c, supplierId: WHOLESALER } : c,
       );
-      detail = `売掛金 ${formatMan(total)}を現金化！`;
+      detail = `あとでもらうお金 ${formatMan(total)}が、いま入った！`;
     } else if (id === 'reschedule') {
       if (payablesOf(credits, me.id) <= 0) return false;
       extra.credits = credits.map((c) =>
         c.buyerId === me.id ? { ...c, amount: Math.round(c.amount * 0.7) } : c,
       );
-      detail = '買掛金が 30% へった！';
+      detail = 'あとで払うお金が 3割へった！';
     } else if (id === 'grant') {
-      const amount = 1_500_000 + 1_000_000 * yearOf(st.turn);
+      const amount = grantAmount(st.turn);
       patchMe((p) => ({ cash: p.cash + amount }));
       detail = `補助金 ${formatMan(amount)}が入った！`;
     } else if (id === 'insurance') {
       if (me.insured) return false;
       patchMe(() => ({ insured: true }));
-      detail = '次の締め日は、取引先が倒れても安心！';
+      detail = '次の集金日は、つながった会社が倒れても安心！';
     } else if (id === 'booster') {
       if (me.boosted) return false;
       patchMe(() => ({ boosted: true }));
-      detail = '次の締め日、線の入金が2倍になる！';
+      detail = '次の集金日、線の入金が2倍になる！';
     } else {
       // talisman
       if (akajin?.holderId !== me.id || isLucky(akajin)) return false;
@@ -936,7 +902,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         phase: 'link',
         square: null,
         link: { options: st.linkChoices(), next: 'end', square },
-        message: `${me.name}は新しい取引先をさがしている`,
+        message: `${me.name}は線をつなぐ店をさがしている`,
       });
       return;
     }
@@ -1016,7 +982,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (square.akajin) akajin2 = null;
         message = square.akajin
           ? `♨️ ${square.akajin}は${place}の湯にのぼせて、どこかへ消えた！`
-          : `♨️ ${me.name}は${place}で商談成立！ +${formatMan(square.amount)}`;
+          : `♨️ ${me.name}は${place}でひともうけ！ +${formatMan(square.amount)}`;
       }
     } else if (square.kind === 'shop') {
       message = `${me.name}はカード売り場を出た`;
@@ -1038,7 +1004,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           amount: square.bill,
           dueTurn,
         });
-        message = `${me.name}：マイナスマスを手形に。${monthOf(dueTurn)}月の締め日に${formatMan(square.bill)}払う`;
+        message = `${me.name}：マイナスマスは後まわし。${monthOf(dueTurn)}月の集金日に${formatMan(square.bill)}払う`;
       } else {
         players2 = patch(withCash(me, -square.amount));
         message = `${me.name}：マイナスマス −${formatMan(square.amount)}`;
@@ -1076,8 +1042,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const dueTurn = nextClosing(turn);
     const message =
       how === 'cash'
-        ? `${me.name}は${cityName}で${owner}と取引、${formatMan(bill.cash)}を現金で支払い`
-        : `${me.name}は${cityName}で${owner}と取引、${formatMan(bill.credit)}を掛けに（${monthOf(dueTurn)}月の締め日）`;
+        ? `${me.name}は${cityName}で${owner}に${formatMan(bill.cash)}を払った`
+        : `${me.name}は${cityName}で${owner}に${formatMan(bill.credit)}を、あとで払うことに（${monthOf(dueTurn)}月の集金日）`;
     set({
       bill: null,
       phase: 'action',
@@ -1128,7 +1094,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (o) {
       const [a, b] = [o.a, o.b].map((c) => CITY_BY_ID[c]?.name ?? c);
       const who = o.partnerId ? `（${nameOf(players, o.partnerId)}）` : '';
-      const message = `🔗 ${me.name}は${a}と${b}${who}を${credit ? '掛け' : '現金'}の線で結んだ`;
+      const message = `🔗 ${me.name}は${a}と${b}${who}を${credit ? '強気' : '安心'}の線で結んだ`;
       set({
         lines: [...lines, { id: lineId(o.a, o.b), a: o.a, b: o.b, credit }],
         linked: true,
@@ -1206,7 +1172,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       log = appendLog(
         log,
         r.turn,
-        `💥 ${nameOf(st.players, f.playerId)}が${why}倒産${f.out ? '、脱落した' : '。再建に入った'}`,
+        `💥 ${nameOf(st.players, f.playerId)}が${why}倒産${f.out ? '、脱落した' : '。もう一度やりなおし'}`,
         'bankrupt',
         f.playerId,
       );
@@ -1216,7 +1182,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         log = appendLog(
           log,
           r.turn,
-          `🔗 ${monthOf(r.turn)}月の締め日 ${nameOf(st.players, a.playerId)}：線から +${formatMan(a.income)}`,
+          `🔗 ${monthOf(r.turn)}月の集金日 ${nameOf(st.players, a.playerId)}：線から +${formatMan(a.income)}`,
           'economy',
           a.playerId,
         );
@@ -1224,7 +1190,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       ...done,
       players: (done.players ?? st.players).map((p) =>
-        p.bankrupt ? p : takeCards(p, [closingGift(st, p.id)]),
+        p.bankrupt ? p : takeCards(repay(p), [closingGift(st, p.id)]),
       ),
       closing: null,
       phase: 'action',
@@ -1349,7 +1315,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }));
   },
 
-  setHighlightOn: (on) => set({ highlightOn: on }),
   setFastForward: (on) => set({ fastForward: on }),
 
   applyEventCard: () => {
@@ -1410,8 +1375,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const after = payablesOf(credits2, me.id);
         detail =
           before > 0
-            ? `${me.name}の買掛金 ${formatMan(before)} → ${formatMan(after)}`
-            : `${me.name}に買掛金はなかった`;
+            ? `${me.name}のあとで払うお金 ${formatMan(before)} → ${formatMan(after)}`
+            : `${me.name}にあとで払うお金はなかった`;
         break;
       }
       case 'economy':
@@ -1451,7 +1416,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const cid = me.position;
-    if (branches[cid]) return; // 既に拠点がある
+    if (branches[cid]) return; // 既に店がある
     const city = CITY_BY_ID[cid];
     if (!city) return; // 駅以外には出店できない
     const cityType = city.type;
@@ -1461,8 +1426,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // 過疎地域への出店は地方創生補助金の対象（投資額の一部が戻る）
     const subsidy = cityType === 'rural' ? subsidyFor(cost, me.saas) : 0;
     const message =
-      `${me.name}は${cityName}に「${shopName(city.product, 1)}」（${formatMan(cost)}）を出店` +
-      (subsidy > 0 ? `（地方創生補助金 +${formatMan(subsidy)}）` : '');
+      `${me.name}は${cityName}に「${shopName(city.product, 1)}」（${formatMan(cost)}）を出した` +
+      (subsidy > 0 ? `（応援金 +${formatMan(subsidy)}）` : '');
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash - cost + subsidy } : p,
@@ -1497,8 +1462,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   sellBranch: (cityId) => {
     const st = get();
-    const { phase, players, currentPlayerIndex, branches, economy, log, turn } =
-      st;
+    const { phase, players, currentPlayerIndex, branches, log, turn } = st;
     if (phase !== 'action') return;
     const me = players[currentPlayerIndex];
     const b = branches[cityId];
@@ -1510,7 +1474,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const develop = { ...st.develop };
     delete develop[cityId];
     const cityName = CITY_BY_ID[cityId]?.name ?? cityId;
-    const message = `${me.name}は${cityName}の拠点を売却（+${formatMan(value)}・${economyLabel(economy)}相場）`;
+    const message = `${me.name}は${cityName}の店を売った（+${formatMan(value)}）`;
     set({
       players: players.map((p, i) =>
         i === currentPlayerIndex ? { ...p, cash: p.cash + value } : p,
@@ -1530,13 +1494,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const me = players[currentPlayerIndex];
     const cid = me.position;
     const b = branches[cid];
-    if (!b || b.ownerId === me.id) return; // 拠点なし・自社拠点は買収不可
+    if (!b || b.ownerId === me.id) return; // 店なし・自社店は買収不可
     const owner = players.find((p) => p.id === b.ownerId);
-    if (!owner || owner.bankrupt) return; // 倒産企業の拠点は既に消滅しているはず
+    if (!owner || owner.bankrupt) return; // 倒産企業の店は既に消滅しているはず
     const price = acquireCostOf(cid, b.level, economy, get().develop[cid] ?? 0);
     if (me.cash < price) return;
     const cityName = CITY_BY_ID[cid]?.name ?? cid;
-    const message = `🤝 ${me.name}は${cityName}の${owner.name}の拠点を${formatMan(price)}で買収！`;
+    const message = `🤝 ${me.name}は${cityName}の${owner.name}の店を${formatMan(price)}で買い取った！`;
     set({
       players: players.map((p) => {
         if (p.id === me.id)
@@ -1550,154 +1514,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }),
       branches: { ...branches, [cid]: { ownerId: me.id, level: b.level } },
       log: appendLog(log, turn, message, 'trade', me.id),
-      message,
-    });
-  },
-
-  developCity: () => {
-    const { phase, players, currentPlayerIndex, branches, develop, log, turn } =
-      get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    const cid = me.position;
-    const b = branches[cid];
-    if (!b || b.ownerId !== me.id) return; // 自社拠点のある都市のみ育成可
-    const cost = developCostOf(b.level);
-    if (me.cash < cost) return;
-    const cityName = CITY_BY_ID[cid]?.name ?? cid;
-    const message = `${me.name}は${cityName}の産業を育成（${formatMan(cost)}）→ 売上UP`;
-    set({
-      players: players.map((p, i) =>
-        i === currentPlayerIndex ? { ...p, cash: p.cash - cost } : p,
-      ),
-      develop: { ...develop, [cid]: (develop[cid] ?? 0) + 1 },
-      log: appendLog(log, turn, message, 'build', me.id),
-      message,
-    });
-  },
-
-  investDX: () => {
-    const { phase, players, currentPlayerIndex, log, turn } = get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    if (me.dx >= DX_MAX) return;
-    const cost = dxCostOf(me.dx);
-    if (me.cash < cost) return;
-    // DX 投資は補助金（ものづくり補助金など）の対象。投資額の一部が戻る。
-    const subsidy = subsidyFor(cost, me.saas);
-    const nextDx = me.dx + 1;
-    const message =
-      `${me.name}は DX 化に投資（${formatMan(cost)}）→ Lv${nextDx}・全拠点売上+${Math.round(nextDx * DX_BONUS * 100)}%` +
-      (subsidy > 0 ? `（補助金 +${formatMan(subsidy)}）` : '');
-    set({
-      players: players.map((p, i) =>
-        i === currentPlayerIndex
-          ? { ...p, cash: p.cash - cost + subsidy, dx: nextDx }
-          : p,
-      ),
-      log: appendLog(log, turn, message, 'build', me.id),
-      message,
-    });
-  },
-
-  toggleSaas: () => {
-    const { phase, players, currentPlayerIndex, log, turn } = get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    const next = !me.saas;
-    if (next && me.cash < SAAS_FEE) return; // 初回の会費はその場で払う
-    const message = next
-      ? `${me.name}は経営支援SaaS（ビジネスマッチング）に加入（会費${formatMan(SAAS_FEE)}）`
-      : `${me.name}は経営支援SaaS を解約`;
-    set({
-      players: players.map((p, i) =>
-        i === currentPlayerIndex
-          ? { ...p, saas: next, cash: p.cash - (next ? SAAS_FEE : 0) }
-          : p,
-      ),
-      log: appendLog(log, turn, message, 'economy', me.id),
-      message,
-    });
-  },
-
-  borrow: (amount) => {
-    const { phase, players, currentPlayerIndex } = get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    const limit = borrowLimitOf(me, get());
-    // 10万円単位に丸め、限度額でクランプ
-    const want = Math.floor(amount / LOAN_ROUND) * LOAN_ROUND;
-    const take = Math.min(Math.max(0, want), limit);
-    if (take <= 0) return;
-    const { log, turn } = get();
-    const message = `🏦 ${me.name}は銀行から ${formatMan(take)}を借入（借入残高 ${formatMan(me.debt + take)}）`;
-    set({
-      players: players.map((p, i) =>
-        i === currentPlayerIndex
-          ? {
-              ...p,
-              cash: p.cash + take,
-              debt: p.debt + take,
-              borrowed: true,
-            }
-          : p,
-      ),
-      log: appendLog(log, turn, message, 'loan', me.id),
-      message,
-    });
-  },
-
-  repayLoan: (amount) => {
-    const { phase, players, currentPlayerIndex, log, turn } = get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    if (me.debt <= 0) return;
-    // 現金・借入残高の範囲でクランプ（10万円単位）
-    const want =
-      amount >= me.debt
-        ? me.debt // 完済は端数まで返す（決算の利息で端数が出るため）
-        : Math.floor(amount / LOAN_ROUND) * LOAN_ROUND;
-    const pay = Math.min(Math.max(0, want), me.debt, me.cash);
-    if (pay <= 0) return;
-    const message = `🏦 ${me.name}は借入を${formatMan(pay)} 返済（借入残高 ${formatMan(me.debt - pay)}）`;
-    set({
-      players: players.map((p, i) =>
-        i === currentPlayerIndex
-          ? { ...p, cash: p.cash - pay, debt: p.debt - pay }
-          : p,
-      ),
-      log: appendLog(log, turn, message, 'loan', me.id),
-      message,
-    });
-  },
-
-  prepayCredits: () => {
-    const { phase, players, currentPlayerIndex, credits, log, turn } = get();
-    if (phase !== 'action') return;
-    const me = players[currentPlayerIndex];
-    let left = me.cash;
-    const paidTo: Record<string, number> = {};
-    const credits2 = [...credits]
-      .sort((x, y) => x.dueTurn - y.dueTurn)
-      .map((c) => {
-        if (c.buyerId !== me.id) return c;
-        const pay = Math.min(c.amount, left);
-        left -= pay;
-        paidTo[c.supplierId] = (paidTo[c.supplierId] ?? 0) + pay;
-        return { ...c, amount: c.amount - pay };
-      })
-      .filter((c) => c.amount > 0);
-    const paid = me.cash - left;
-    if (paid <= 0) return;
-    const message = `🧾 ${me.name}は買掛金 ${formatMan(paid)}を先に払った`;
-    set({
-      players: players.map((p) =>
-        p.id === me.id
-          ? { ...p, cash: left }
-          : { ...p, cash: p.cash + (paidTo[p.id] ?? 0) },
-      ),
-      credits: credits2,
-      log: appendLog(log, turn, message, 'loan', me.id),
       message,
     });
   },
@@ -1791,6 +1607,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveGame: () => {
     // 番の途中なら、番のはじめの状態を残す（同じ月に二度動けないように）
     const st = get();
+    if (st.config.lesson) return;
     const fresh = st.phase === 'sos' || (st.phase === 'roll' && !st.cardUsed);
     storage.setJSON(
       saveKeyOf(st.config),
@@ -1873,40 +1690,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return {
         canBuild: false,
         canUpgrade: false,
-        canDevelop: false,
-        canInvestDX: false,
         canLink: false,
         buildCost: 0,
         upgradeCost: 0,
-        developCost: 0,
-        dxLevel: 0,
-        dxCost: 0,
-        saas: false,
-        saasFee: SAAS_FEE,
         canAcquire: false,
         acquireCost: 0,
-        borrowLimit: 0,
-        canBorrow: false,
       };
     }
     const b = branches[p.position];
     const buildCost = buildCostFor(p.position);
     const upCost = b ? upgradeCostFor(b.level, p.position) : 0;
     const ownsHere = !!b && b.ownerId === p.id;
-    const devCost = ownsHere ? developCostOf(b!.level) : 0;
-    const dxCost = dxCostOf(p.dx);
     const owner = b ? players.find((x) => x.id === b.ownerId) : undefined;
     const isRivalBranch =
       !!b && b.ownerId !== p.id && !!owner && !owner.bankrupt;
     const acquireCost = isRivalBranch
       ? acquireCostOf(p.position, b!.level, economy, develop[p.position] ?? 0)
       : 0;
-    const borrowLimit = borrowLimitOf(p, get());
     return {
       canBuild: !!CITY_BY_ID[p.position] && !b && p.cash >= buildCost,
       canUpgrade: ownsHere && b!.level < MAX_BRANCH_LEVEL && p.cash >= upCost,
-      canDevelop: ownsHere && p.cash >= devCost,
-      canInvestDX: p.dx < DX_MAX && p.cash >= dxCost,
       canLink:
         ownsHere &&
         !linked &&
@@ -1914,15 +1717,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         linkOptions(get(), p.id, 1, p.position).length > 0,
       buildCost,
       upgradeCost: upCost,
-      developCost: devCost,
-      dxLevel: p.dx,
-      dxCost,
-      saas: p.saas,
-      saasFee: SAAS_FEE,
       canAcquire: isRivalBranch && p.cash >= acquireCost,
       acquireCost,
-      borrowLimit,
-      canBorrow: borrowLimit > 0,
     };
   },
 }));
@@ -1940,6 +1736,13 @@ export const randOf = (
   i = 0,
 ): number => rng.at(s.seed, s.turn, s.currentPlayerIndex, key, i);
 
+/** 借金は、集金日のあとに持ち金が多ければ自動で返す（手元には少し残す）。 */
+const REPAY_KEEP = 1_000_000;
+const repay = (p: Player): Player => {
+  const pay = Math.min(p.debt, Math.max(0, p.cash - REPAY_KEEP));
+  return pay > 0 ? { ...p, cash: p.cash - pay, debt: p.debt - pay } : p;
+};
+
 /** カードを受け取る。あふれた分は換金する。 */
 const takeCards = (p: Player, ids: HandCardId[]): Player => {
   const room = HAND_MAX - p.cards.length;
@@ -1950,7 +1753,7 @@ const takeCards = (p: Player, ids: HandCardId[]): Player => {
   };
 };
 
-/** 締め日のごほうび。全社に 1 枚ずつ、ちがうカードがとどく。 */
+/** 集金日のごほうび。全社に 1 枚ずつ、ちがうカードがとどく。 */
 export const closingGift = (
   s: Pick<GameStore, 'seed' | 'turn' | 'players'>,
   playerId: string,
@@ -2218,7 +2021,7 @@ function nextSeat(players: Player[], from: number) {
   return { index, wrapped, players: ps, skipped };
 }
 
-/** 手番の締め。月の最後の手番で、締め月なら決済ドミノへ、そうでなければ次へ。 */
+/** 手番の締め。月の最後の手番で、集金月なら決済ドミノへ、そうでなければ次へ。 */
 function finishTurn(set: SetState, get: GetState): void {
   const st = get();
   const { wrapped } = nextSeat(st.players, st.currentPlayerIndex);
@@ -2230,7 +2033,7 @@ function finishTurn(set: SetState, get: GetState): void {
     ...FRESH_TURN,
     phase: 'closing',
     closing: closeBooks(st, st.turn),
-    message: `${monthOf(st.turn)}月の締め日！`,
+    message: `${monthOf(st.turn)}月の集金日！`,
   });
 }
 
@@ -2243,7 +2046,7 @@ function advance(set: SetState, get: GetState): void {
   let { players } = seat;
   let { log } = st;
   for (const name of seat.skipped)
-    log = appendLog(log, turn, `🚧 ${name}は運休でお休み`, 'system');
+    log = appendLog(log, turn, `🚧 ${name}は1回お休み`, 'system');
 
   const nextTurn = wrapped ? turn + 1 : turn;
   // 最後の月のあとは景気を動かさない（来ない月の景気で順位が変わらないように）
@@ -2336,7 +2139,7 @@ function advance(set: SetState, get: GetState): void {
     };
   }
   if (over) {
-    storage.remove(saveKeyOf(config));
+    if (!config.lesson) storage.remove(saveKeyOf(config));
     set({
       ...FRESH_TURN,
       players,
@@ -2376,7 +2179,7 @@ function advance(set: SetState, get: GetState): void {
   };
   // 安定点（次の手番のはじめ）で自動セーブ
   const turnStart = snapshotOf(next);
-  storage.setJSON(saveKeyOf(config), turnStart);
+  if (!config.lesson) storage.setJSON(saveKeyOf(config), turnStart);
   set({
     ...next,
     turnStart,
@@ -2385,7 +2188,7 @@ function advance(set: SetState, get: GetState): void {
 }
 
 /**
- * 手番のはじめ方。締め月に、線や貸しのある取引先が倒れそうで自分も損を
+ * 手番のはじめ方。集金月に、線や貸しのある取引先が倒れそうで自分も損を
  * かぶるなら、サイコロの前に知らせる（人間だけ）。
  */
 function opening(s: GameStore): Pick<GameStore, 'phase' | 'sos'> {
@@ -2427,6 +2230,35 @@ function opening(s: GameStore): Pick<GameStore, 'phase' | 'sos'> {
       loss: worst.hurt,
     },
   };
+}
+
+// れんしゅう中は、教えている操作だけを通す。画面のどこから呼ばれても効くよう、
+// 操作そのものを包む
+{
+  const s = useGameStore.getState() as unknown as Record<
+    string,
+    (...args: unknown[]) => unknown
+  >;
+  useGameStore.setState(
+    Object.fromEntries(
+      Object.entries(LESSON_RULES).map(([key, allows]) => {
+        const run = s[key];
+        return [
+          key,
+          (...args: unknown[]) => {
+            const now = useGameStore.getState();
+            if (
+              now.started &&
+              now.config.lesson &&
+              !allows(now, lessonStep(now), args[0])
+            )
+              return false;
+            return run(...args);
+          },
+        ];
+      }),
+    ) as Partial<GameStore>,
+  );
 }
 
 export { formatMan };

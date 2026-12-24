@@ -21,7 +21,7 @@ export function useRecords(): void {
   useEffect(() => {
     const handle = () => {
       const s = useGameStore.getState();
-      if (s.phase === 'gameover') {
+      if (s.phase === 'gameover' && !s.config.lesson) {
         if (recordedRef.current) return; // 同一ゲームでの二重集計を防止
         recordedRef.current = true;
         const snapshot: GameSnapshot = {

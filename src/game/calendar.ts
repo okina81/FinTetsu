@@ -16,12 +16,12 @@ export const monthOf = (turn: number): number =>
 /** このターンの終わりに決算があるか（3 月）。 */
 export const isSettlementMonth = (turn: number): boolean => monthOf(turn) === 3;
 
-/** 締め日の間隔（月）。6・9・12・3 月の終わりに来る。 */
+/** 集金日の間隔（月）。6・9・12・3 月の終わりに来る。 */
 export const CLOSING_MONTHS = 3;
-/** このターンの終わりに締め日があるか。 */
+/** このターンの終わりに集金日があるか。 */
 export const isClosingMonth = (turn: number): boolean =>
   turn % CLOSING_MONTHS === 0;
-/** 次に来る締め日のターン（今月が締め月なら今月）。 */
+/** 次に来る集金日のターン（今月が集金月なら今月）。 */
 export const nextClosing = (turn: number): number =>
   Math.ceil(turn / CLOSING_MONTHS) * CLOSING_MONTHS;
 

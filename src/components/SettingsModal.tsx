@@ -26,6 +26,19 @@ export function MoreMenu({ onClose }: { onClose: () => void }) {
       >
         <Cmd
           first
+          icon="map"
+          label="マップを見る"
+          onSelect={() => {
+            onClose();
+            useViewStore.getState().setMode('map');
+          }}
+        />
+        <Cmd
+          icon="company"
+          label="会社情報"
+          onSelect={() => setPanel('company')}
+        />
+        <Cmd
           icon="save"
           label="セーブ"
           note={saved ? 'しました' : undefined}

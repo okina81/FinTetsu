@@ -91,7 +91,7 @@ export function StatusPlates() {
   );
 }
 
-/** 次の締め日の見通し（自分の会社）。足りなければ赤くなる。 */
+/** 次の集金日の見通し（自分の会社）。足りなければ赤くなる。 */
 function ClosingPlate() {
   const turn = useGameStore((s) => s.turn);
   const human = useGameStore((s) => s.players.find((p) => !p.isCpu));
@@ -106,12 +106,12 @@ function ClosingPlate() {
     <button
       type="button"
       onClick={() => setPanel('company')}
-      title="締め日に、払うお金と入るお金"
+      title="集金日に、払うお金と入るお金"
       className={`win pointer-events-auto whitespace-nowrap px-2.5 py-0.5 text-left text-[11px] sm:text-sm ${a.failed ? 'win-red' : ''}`}
     >
       <span className="flex items-center gap-1.5">
         <Icon name="link" className="-my-1 h-6 w-6 sm:h-7 sm:w-7" />
-        <span className="sr-only">締め日</span>
+        <span className="sr-only">集金日</span>
         <MonthPips left={left} />
       </span>
       <span className="flex gap-2 tabular-nums">
@@ -140,7 +140,7 @@ function Economy({ level }: { level: EconomyLevel }) {
       className="flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px]"
       role="img"
       aria-label={`景気：${economyLabel(level)}`}
-      title={`景気：${economyLabel(level)}。好況ほど売上と拠点の時価が上がる`}
+      title={`景気：${economyLabel(level)}。いいほど、店の売上がふえる`}
     >
       <EconomyBars level={level} />
     </div>
@@ -152,7 +152,7 @@ export function PlayerList() {
   const players = useGameStore((s) => s.players);
   const cur = useGameStore((s) => s.currentPlayerIndex);
   const setPanel = useViewStore((s) => s.setPanel);
-  // 総資産は拠点・掛け・景気にも左右されるので、それらの変化でも数え直す
+  // 総資産は店・掛け・景気にも左右されるので、それらの変化でも数え直す
   useGameStore((s) => s.branches);
   useGameStore((s) => s.credits);
   useGameStore((s) => s.economy);
@@ -409,16 +409,16 @@ function moodNow(s: GameStore): Mood {
 function iconOf(text: string): IconName {
   const hit = (
     [
-      [/買収/, 'takeover'],
-      [/出店/, 'build'],
+      [/買い取/, 'takeover'],
+      [/を出した/, 'build'],
       [/拡大/, 'upgrade'],
-      [/売却/, 'home'],
+      [/店を売った/, 'home'],
       [/線/, 'link'],
       [/アカジン|とりつ/, 'talisman'],
       [/飛んだ|空港/, 'airport'],
-      [/温泉|商談|湯/, 'spa'],
+      [/温泉|湯/, 'spa'],
       [/福引|等「/, 'lottery'],
-      [/支払|掛け|手形|貸し/, 'deal'],
+      [/払|貸し/, 'deal'],
       [/カード|「/, 'card'],
       [/倒産/, 'happening'],
     ] as [RegExp, IconName][]

@@ -218,6 +218,7 @@ export function Cmd({
   note,
   off = false,
   first = false,
+  star = false,
   onSelect,
 }: {
   icon?: IconName;
@@ -225,15 +226,17 @@ export function Cmd({
   note?: ReactNode;
   off?: boolean;
   first?: boolean;
+  /** おすすめの印。はじめのカーソルもここに置く。 */
+  star?: boolean;
   onSelect: () => void;
 }) {
   return (
     <button
       type="button"
       aria-disabled={off}
-      data-first={first || undefined}
+      data-first={first || star || undefined}
       onClick={() => !off && onSelect()}
-      className={`cmd ${off ? 'cmd-off' : ''}`}
+      className={`cmd ${off ? 'cmd-off' : ''} ${star ? 'cmd-star' : ''}`}
     >
       {icon && <Icon name={icon} className="-my-1 h-8 w-8" />}
       <span className="flex-1 whitespace-nowrap text-left">{label}</span>

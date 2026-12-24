@@ -86,7 +86,7 @@ describe('網と倍率', () => {
   });
 });
 
-describe('締め日', () => {
+describe('集金日', () => {
   it('掛けの線は先払いのあと、両端の会社に満額ずつ入る', () => {
     const s = state({ lines: [line('osaka', 'kyoto')] });
     const base = lineBase(s.lines[0], s);
@@ -139,7 +139,7 @@ describe('締め日', () => {
     expect(closeBooks(insured, 3).accounts[0].loss).toBe(0);
   });
 
-  it('倍増伝票で入金が 2 倍になり、締め日が終わると消える', () => {
+  it('倍増伝票で入金が 2 倍になり、集金日が終わると消える', () => {
     const s = state();
     const once = closeBooks(s, 3).accounts[0].income;
     s.players[0].boosted = true;

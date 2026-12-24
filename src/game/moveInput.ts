@@ -1,4 +1,5 @@
 import { useGameStore } from '@/store/gameStore';
+import { useViewStore } from '@/store/viewStore';
 import { sfx } from '@/audio/sfx';
 import { neighborsOf } from './pathfind';
 
@@ -13,5 +14,10 @@ export function stepOrBack(to: string): void {
   ) {
     s.stepBack();
     sfx.step();
-  } else s.moveStep(to);
+  } else {
+    s.moveStep(to);
+    // れんしゅうでは、ちがう向きへは進めない
+    if (s.config.lesson && !useGameStore.getState().pendingSteps.length)
+      useViewStore.setState((v) => ({ nudge: v.nudge + 1 }));
+  }
 }

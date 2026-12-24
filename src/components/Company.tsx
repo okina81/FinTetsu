@@ -33,7 +33,7 @@ const SQUARE_NAME = {
   station: '',
 } as const;
 
-/** 会社情報：社長ごとの財務・拠点と、これまでの出来事。 */
+/** 会社情報：社長ごとの財務・店と、これまでの出来事。 */
 export function CompanyPanel({ onClose }: { onClose: () => void }) {
   const players = useGameStore((s) => s.players);
   const cur = useGameStore((s) => s.currentPlayerIndex);
@@ -84,7 +84,7 @@ export function CompanyPanel({ onClose }: { onClose: () => void }) {
 
 function Finance({ p }: { p: Player }) {
   const st = useGameStore();
-  const { ratio, rating } = st.capital(p.id);
+  const { ratio } = st.capital(p.id);
   const receivable = st.credits.reduce(
     (s, c) => (c.supplierId === p.id ? s + c.amount : s),
     0,
@@ -105,15 +105,17 @@ function Finance({ p }: { p: Player }) {
     !me.isCpu &&
     me.id === p.id;
 
-  const Row = ({ k, v, bad }: { k: string; v: number; bad?: boolean }) => (
-    <div className="flex justify-between border-b border-dashed border-paper-2 py-0.5">
-      <span className="text-ink-soft">{k}</span>
-      <span className={`tabular-nums ${bad && v > 0 ? 'text-minus' : ''}`}>
-        {bad && v > 0 ? '−' : ''}
-        {formatMan(v)}
-      </span>
-    </div>
-  );
+  /** 0 のものは出さない。 */
+  const Row = ({ k, v, bad }: { k: string; v: number; bad?: boolean }) =>
+    v === 0 ? null : (
+      <div className="flex justify-between border-b border-dashed border-paper-2 py-0.5">
+        <span className="text-ink-soft">{k}</span>
+        <span className={`tabular-nums ${bad && v > 0 ? 'text-minus' : ''}`}>
+          {bad && v > 0 ? '−' : ''}
+          {formatMan(v)}
+        </span>
+      </div>
+    );
 
   return (
     <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -122,17 +124,17 @@ function Finance({ p }: { p: Player }) {
           className={`rounded-xl p-3 sm:col-span-2 ${a.failed ? 'bg-[#ffe3e0]' : 'bg-white'}`}
         >
           <h3 className="mb-1 flex flex-wrap items-baseline justify-between">
-            <span>{monthOf(nextClosing(st.turn))}月の締め日の見通し</span>
+            <span>{monthOf(nextClosing(st.turn))}月の集金日の見通し</span>
             <span className={a.failed ? 'text-minus' : 'text-good'}>
               {a.failed ? `⚠ ${formatMan(a.short)}足りない` : '払える'}
             </span>
           </h3>
           <div className="grid gap-x-5 sm:grid-cols-2">
-            <Row k="買掛金の支払い" v={a.due} bad />
-            <Row k="掛けの線の先払い" v={a.prepay} bad />
+            <Row k="あとで払うお金" v={a.due} bad />
+            <Row k="強気の線の仕入れ代" v={a.prepay} bad />
             <Row k="利息・会費" v={a.fixed} bad />
-            <Row k="取引先の倒産による損" v={a.loss} bad />
-            <Row k="売掛金の受け取り" v={a.collected} />
+            <Row k="つながった会社の倒産の損" v={a.loss} bad />
+            <Row k="あとでもらうお金" v={a.collected} />
             <Row k="線からの入金（支払いのあと）" v={a.income} />
           </div>
           {a.failed && !p.isCpu && (
@@ -144,10 +146,10 @@ function Finance({ p }: { p: Player }) {
       )}
       <section className="rounded-xl bg-white p-3">
         <Row k="持ち金" v={p.cash} />
-        <Row k="拠点の時価" v={property} />
-        <Row k="売掛金（もらう約束）" v={receivable} />
-        <Row k="買掛金（払う約束）" v={st.payableOf(p.id)} bad />
-        <Row k="銀行の借入" v={p.debt} bad />
+        <Row k="店のねうち" v={property} />
+        <Row k="あとでもらうお金" v={receivable} />
+        <Row k="あとで払うお金" v={st.payableOf(p.id)} bad />
+        <Row k="借金（自動で返す）" v={p.debt} bad />
         <div className="mt-1.5 flex items-baseline justify-between">
           <span>総資産</span>
           <span className="font-display text-xl tabular-nums">
@@ -157,17 +159,14 @@ function Finance({ p }: { p: Player }) {
         <p
           className={`mt-1 text-xs ${danger ? 'text-minus' : 'text-ink-soft'}`}
         >
-          {p.revived && !p.bankrupt && '再建中（次に倒産すると脱落）　'}
-          格付け {rating}（自己資本 {Math.round(ratio * 100)}%）
-          {danger && '：倒産の危険！'}
+          {p.revived && !p.bankrupt && 'やりなおし中（次に倒産すると脱落）　'}
+          {danger && '倒産の危険！'}
         </p>
         <p className="mt-1 text-xs text-ink-soft">
           いまの場所：
           {CITY_BY_ID[p.position]?.name ??
             node?.name ??
             SQUARE_NAME[node?.kind ?? 'station']}
-          {p.dx > 0 && ` ／ DX Lv${p.dx}`}
-          {p.saas && ' ／ SaaS加入中'}
         </p>
         <p className="mt-2 text-xs text-ink-soft">
           カード {p.cards.length}枚
@@ -185,7 +184,7 @@ function Finance({ p }: { p: Player }) {
         </p>
       </section>
       <section>
-        <h3 className="mb-1">拠点 {owned.length}か所</h3>
+        <h3 className="mb-1">店 {owned.length}か所</h3>
         {owned.length === 0 && (
           <p className="rounded-xl bg-white p-3 text-ink-soft">
             まだ店がありません
@@ -205,7 +204,7 @@ function Finance({ p }: { p: Player }) {
                   </span>
                 </span>
                 <span className="block text-xs text-ink-soft tabular-nums">
-                  時価 {formatMan(st.branchMarketValue(cid))} ／ 取引額{' '}
+                  ねうち {formatMan(st.branchMarketValue(cid))} ／ お代{' '}
                   {formatMan(BRANCH_SPECS[b.level].fee)}
                 </span>
               </span>
@@ -223,7 +222,7 @@ function Finance({ p }: { p: Player }) {
         </ul>
         {lines.length > 0 && (
           <>
-            <h3 className="mb-1 mt-3">取引線 {lines.length}本</h3>
+            <h3 className="mb-1 mt-3">線 {lines.length}本</h3>
             <ul className="flex flex-col gap-1">
               {lines.map((l) => {
                 const other = ownersOf(l, st.branches).find((o) => o !== p.id);
@@ -236,7 +235,7 @@ function Finance({ p }: { p: Player }) {
                     <span
                       className={`rounded px-1.5 text-xs ${l.credit ? 'bg-gold' : 'border border-dashed border-ink-soft'}`}
                     >
-                      {l.credit ? '掛け' : '現金'}
+                      {l.credit ? '強気' : '安心'}
                     </span>
                     <span className="min-w-0 flex-1 truncate">
                       {CITY_BY_ID[l.a]?.name} ⇄ {CITY_BY_ID[l.b]?.name}
@@ -266,7 +265,7 @@ function Finance({ p }: { p: Player }) {
         )}
         {!canSell && !p.isCpu && owned.length > 0 && (
           <p className="mt-1 text-xs text-ink-soft">
-            拠点は、駅に止まった番に売れます
+            店は、駅に止まった番に売れます
           </p>
         )}
       </section>

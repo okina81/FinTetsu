@@ -56,10 +56,14 @@ export function shorten(text: string, keepDetail = false): string {
 
 /** 自分に関わらないなら、知らせない出来事。会社情報を見れば分かるもの。 */
 const MINOR =
-  /DX 化|SaaS|借入|買掛金|産業を育成|線を切った|カード売り場|見送った|で売った|で買った/;
+  /全店パワーアップ|商売クラブ|借金|あとで払うお金|街を育てた|線を切った|カード売り場|見送った|で売った|で買った/;
 
-/** 状態の変化から、実況する行を選ぶ（純粋関数）。 */
-export function linesFrom(s: GameStore, p: GameStore): NarrationLine[] {
+/** 状態の変化から、実況する行を選ぶ。self = おまかせ中の自分のことも話す（純粋関数）。 */
+export function linesFrom(
+  s: GameStore,
+  p: GameStore,
+  self = false,
+): NarrationLine[] {
   if (s.log === p.log || !s.started) return [];
   const last = p.log[p.log.length - 1]?.id ?? 0;
   const human = s.players.find((q) => !q.isCpu);
@@ -69,7 +73,12 @@ export function linesFrom(s: GameStore, p: GameStore): NarrationLine[] {
     .filter((e) => e.id > last)
     .flatMap((e) => {
       const who = s.players.find((q) => q.id === e.playerId);
-      if (!who?.isCpu || e.category === 'economy' || e.category === 'move')
+      if (
+        !who ||
+        (!who.isCpu && !self) ||
+        e.category === 'economy' ||
+        e.category === 'move'
+      )
         return [];
       // 攻防は、カットインが同じことを伝える
       if (s.duel !== p.duel) return [];
@@ -89,9 +98,9 @@ export function linesFrom(s: GameStore, p: GameStore): NarrationLine[] {
 
 /** 続けて打った手から、伝える 2 行を選ぶ。自分に関わるものを先に残す（純粋関数）。 */
 export function digestOf(lines: NarrationLine[]): NarrationLine[] {
-  // 同じ拠点の出店・拡大は、最後の 1 つで分かる
+  // 同じ店の出店・拡大は、最後の 1 つで分かる
   const place = (l: NarrationLine) =>
-    /は(.+?)(?:に「|を「).*(?:出店|拡大)/.exec(l.text)?.[1];
+    /は(.+?)(?:に「|を「).*(?:出した|拡大)/.exec(l.text)?.[1];
   const last = lines.filter(
     (l, i) =>
       l.mine ||

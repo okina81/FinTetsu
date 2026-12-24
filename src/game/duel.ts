@@ -56,7 +56,7 @@ export function takeoverTarget(
   );
 }
 
-/** いちばん太い取引線（切られる線）。 */
+/** いちばん太い線（切られる線）。 */
 function thickest(s: DuelState, id: string) {
   return s.lines
     .filter((l) => ownersOf(l, s.branches).includes(id))
@@ -127,7 +127,7 @@ export function strikeWith(
             dueTurn,
           },
         ],
-        text: `${vic.name}は${monthOf(dueTurn)}月の締め日に${formatMan(amount)}払うはめに！`,
+        text: `${vic.name}は${monthOf(dueTurn)}月の集金日に${formatMan(amount)}払うはめに！`,
       };
     }
     case 'cutter': {
@@ -279,7 +279,7 @@ export function gatherAll(s: DuelState, from: string): Fought | null {
   };
 }
 
-/** 帳消し：全社の買掛金・手形がなくなる。 */
+/** 帳消し：全社のあとで払うお金・手形がなくなる。 */
 export function cancelAll(s: DuelState, from: string): Fought | null {
   if (s.credits.length === 0) return null;
   const total = s.credits.reduce((t, c) => t + c.amount, 0);

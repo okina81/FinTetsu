@@ -69,6 +69,13 @@ body {
     color: #d3222f;
     animation: cursorNudge 0.7s ease-in-out infinite;
   }
+  /* おすすめ：金色のふちが、ゆっくり光る */
+  .cmd-star:not(:focus) {
+    background: #fff6d2;
+  }
+  .cmd-star {
+    box-shadow: inset 0 0 0 3px #d3222f;
+  }
   .cmd-off {
     color: #a59f8d;
   }

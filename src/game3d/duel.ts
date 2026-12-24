@@ -887,7 +887,7 @@ export class DuelShow {
     return m;
   }
 
-  /** 取引線を断つ、ななめの一閃。 */
+  /** 線を断つ、ななめの一閃。 */
   private slash(p: THREE.Vector3): void {
     const t0 = this.t;
     const s = new THREE.Shape();

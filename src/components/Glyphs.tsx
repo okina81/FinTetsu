@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /** 文章のかわりに、形で伝える小さな図。読み上げには label を渡す。 */
 
-/** 締め日まで、あと何か月か。めくっていない月だけ色がつく。 */
+/** 集金日まで、あと何か月か。めくっていない月だけ色がつく。 */
 export function MonthPips({ left }: { left: number }) {
   return (
     <span
@@ -26,7 +26,7 @@ export function MonthPips({ left }: { left: number }) {
   );
 }
 
-/** いつ払うか。左はしが今、右はしが締め日。 */
+/** いつ払うか。左はしが今、右はしが集金日。 */
 export function PayWhen({ left, at }: { left: number; at: 'now' | 'closing' }) {
   const n = left + 2;
   const hit = at === 'now' ? 0 : n - 1;
