@@ -16,9 +16,11 @@ import { graphDistance } from '@/game/pathfind';
 import { sendMapCommand } from '@/game/mapControl';
 import { COASTLINE, GRID_COLS, GRID_ROWS } from '@/game/boardData';
 import { CITY_BY_ID, NODE_BY_ID } from '@/game/mapData';
+import { useNarrator } from '@/store/narrator';
 import { useCountUp } from '@/hooks/useCountUp';
 import type { Player } from '@/game/types';
 import { Boss, Face, Icon, type IconName, type Mood } from './Art';
+import { EconomyBars, MonthPips } from './Glyphs';
 import { pressButton, releaseButton, type Button } from '@/input/input';
 
 const SEASON: Record<Season, { icon: IconName; bg: string }> = {
@@ -69,19 +71,16 @@ export function StatusPlates() {
           title="目的地を見る"
           className="win pointer-events-auto flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 text-left text-xs sm:text-sm"
         >
-          <span className="rounded bg-minus px-1.5 text-[10px] text-white sm:text-xs">
-            目的地
-          </span>
+          <Icon name="goal" className="-my-1 h-7 w-7 sm:h-9 sm:w-9" />
           <span className="font-display text-sm sm:text-lg">
             {hidden ? '？？？' : CITY_BY_ID[destination]?.name}
           </span>
           {left != null && (
-            <span>
-              あと
-              <span className="px-0.5 font-display text-sm text-minus sm:text-lg">
-                {left}
-              </span>
-              マス
+            <span
+              aria-label={`あと${left}マス`}
+              className="flex h-7 min-w-7 items-center justify-center rounded-md bg-minus px-1 font-display text-base text-white shadow-[inset_0_0_0_2px_#fff,0_0_0_2px_#d3222f] sm:h-8 sm:min-w-8 sm:text-xl"
+            >
+              {left}
             </span>
           )}
         </button>
@@ -107,23 +106,28 @@ function ClosingPlate() {
     <button
       type="button"
       onClick={() => setPanel('company')}
-      title="会社情報を開く"
+      title="締め日に、払うお金と入るお金"
       className={`win pointer-events-auto whitespace-nowrap px-2.5 py-0.5 text-left text-[11px] sm:text-sm ${a.failed ? 'win-red' : ''}`}
     >
       <span className="flex items-center gap-1.5">
         <Icon name="link" className="-my-1 h-6 w-6 sm:h-7 sm:w-7" />
-        締め日
-        <span className="font-display text-sm text-minus sm:text-lg">
-          {left === 0 ? '今月末' : `あと${left}か月`}
-        </span>
+        <span className="sr-only">締め日</span>
+        <MonthPips left={left} />
       </span>
       <span className="flex gap-2 tabular-nums">
-        <span className="text-minus">払う {formatMan(pay)}</span>
-        <span className="text-plus">入る {formatMan(income)}</span>
+        <span className="text-minus" aria-label={`払う ${formatMan(pay)}`}>
+          −{formatMan(pay)}
+        </span>
+        <span className="text-plus" aria-label={`入る ${formatMan(income)}`}>
+          ＋{formatMan(income)}
+        </span>
       </span>
       {a.failed && (
-        <span className="block text-minus">
-          ⚠ あと{formatMan(a.short)}足りない！
+        <span
+          aria-label={`あと${formatMan(a.short)}足りない`}
+          className="mt-0.5 block animate-pulse rounded bg-minus px-1.5 text-center font-display text-white"
+        >
+          ⚠ −{formatMan(a.short)}
         </span>
       )}
     </button>
@@ -131,22 +135,14 @@ function ClosingPlate() {
 }
 
 function Economy({ level }: { level: EconomyLevel }) {
-  const color = level <= 2 ? 'bg-minus' : level >= 4 ? 'bg-good' : 'bg-frame';
   return (
     <div
       className="flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-[11px]"
-      title="景気。好況ほど売上と拠点の時価が上がる"
+      role="img"
+      aria-label={`景気：${economyLabel(level)}`}
+      title={`景気：${economyLabel(level)}。好況ほど売上と拠点の時価が上がる`}
     >
-      <span>景気</span>
-      <span className="flex gap-0.5" aria-hidden="true">
-        {[1, 2, 3, 4, 5].map((i) => (
-          <span
-            key={i}
-            className={`h-2.5 w-1.5 rounded-sm ${i <= level ? color : 'bg-slate-300'}`}
-          />
-        ))}
-      </span>
-      <span>{economyLabel(level)}</span>
+      <EconomyBars level={level} />
     </div>
   );
 }
@@ -409,6 +405,27 @@ function moodNow(s: GameStore): Mood {
   }
 }
 
+/** 実況の出来事を、読む前に絵で伝える。 */
+function iconOf(text: string): IconName {
+  const hit = (
+    [
+      [/買収/, 'takeover'],
+      [/出店/, 'build'],
+      [/拡大/, 'upgrade'],
+      [/売却/, 'home'],
+      [/線/, 'link'],
+      [/アカジン|とりつ/, 'talisman'],
+      [/飛んだ|空港/, 'airport'],
+      [/温泉|商談|湯/, 'spa'],
+      [/福引|等「/, 'lottery'],
+      [/支払|掛け|手形|貸し/, 'deal'],
+      [/カード|「/, 'card'],
+      [/倒産/, 'happening'],
+    ] as [RegExp, IconName][]
+  ).find(([re]) => re.test(text));
+  return hit?.[1] ?? 'train';
+}
+
 /** 下のメッセージ欄。 */
 export function MessageWindow() {
   const message = useGameStore((s) => s.message);
@@ -417,6 +434,8 @@ export function MessageWindow() {
   const seat = useGameStore((s) => s.currentPlayerIndex);
   const spin = useViewStore((s) => s.cinema === 'spin');
   const mood = useGameStore(moodNow);
+  const line = useNarrator((s) => s.line);
+  const click = useSettingsStore((s) => s.rivalPace === 'click');
   const waiting = me?.isCpu && phase === 'roll';
   return (
     <div className="win relative flex min-h-[52px] items-center gap-2 py-1.5 pl-[72px] pr-3 text-[13px] leading-snug sm:min-h-[60px] sm:pl-[104px] sm:pr-4 sm:text-base">
@@ -432,18 +451,42 @@ export function MessageWindow() {
       >
         {me?.name}
       </span>
+      {line && (
+        <Icon
+          name={iconOf(line.text)}
+          className="-my-2 h-10 w-10 animate-pop-in"
+        />
+      )}
       <p aria-live="polite" className="min-w-0 flex-1">
         <Typed
           text={
             spin
               ? '目的地を抽選中…'
-              : waiting
-                ? `${me.name}の番です`
-                : plain(message)
+              : line
+                ? line.text
+                : waiting
+                  ? `${me.name}の番です`
+                  : plain(message)
           }
         />
       </p>
-      {me && !me.bankrupt && <Cash value={me.cash} />}
+      {line && line.cash !== 0 && (
+        <span
+          className={`shrink-0 rounded-lg bg-white px-3 py-0.5 font-display text-lg ${line.cash > 0 ? 'text-plus' : 'text-minus'}`}
+        >
+          あなた {line.cash > 0 ? '＋' : '−'}
+          {formatMan(Math.abs(line.cash))}
+        </span>
+      )}
+      {line && click && (
+        <span
+          aria-label="クリックで次へ"
+          className="flex h-9 w-9 shrink-0 animate-bob items-center justify-center rounded-full bg-gold text-lg text-ink"
+        >
+          ▶
+        </span>
+      )}
+      {me && !me.bankrupt && !line?.cash && <Cash value={me.cash} />}
     </div>
   );
 }

@@ -35,7 +35,7 @@ export function useCinema(): void {
       timer =
         v.cinema === 'spin'
           ? setTimeout(() => setCinema('show'), 1900 / speed)
-          : setTimeout(() => setCinema(null), 2300 / speed);
+          : setTimeout(() => setCinema(null), 3000 / speed);
     });
     return () => {
       offGame();

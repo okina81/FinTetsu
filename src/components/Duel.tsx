@@ -4,13 +4,13 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { HAND_CARDS, type Duel } from '@/game/handCards';
 import { CITY_BY_ID } from '@/game/mapData';
 import { MAX_BRANCH_LEVEL } from '@/game/branchSpec';
+import { DUEL_MS } from '@/game/akajinShow';
+import { skipping } from '@/store/narrator';
 import { useInputLayer } from '@/input/input';
+import { nextBeat } from '@/hooks/useCpuController';
 import { Boss, Icon } from './Art';
 import { Confetti } from './Confetti';
 import { Z } from './Window';
-
-/** カットインを出しておく時間（等速）。useCpuController の待ち時間と合わせる。 */
-export const DUEL_MS = 1900;
 
 const STAMP = {
   hit: { text: '命中！', cls: 'text-minus' },
@@ -27,7 +27,7 @@ export function DuelCutIn() {
     const off = useGameStore.subscribe((s, p) => {
       if (s.duel === p.duel) return;
       clearTimeout(timer);
-      setDuel(s.started ? s.duel : null);
+      setDuel(s.started && !skipping.on ? s.duel : null);
       const speed = useSettingsStore.getState().gameSpeed || 1;
       timer = setTimeout(() => setDuel(null), DUEL_MS / speed);
     });
@@ -36,10 +36,14 @@ export function DuelCutIn() {
       clearTimeout(timer);
     };
   }, []);
+  const close = () => {
+    setDuel(null);
+    nextBeat();
+  };
   // 出ている間に決定・もどるを押したら、すぐ閉じる
   useInputLayer(
     Z.overlay - 2,
-    { press: (b) => (b === 'a' || b === 'b') && setDuel(null) },
+    { press: (b) => (b === 'a' || b === 'b') && close() },
     duel != null,
   );
   if (!duel) return null;
@@ -53,7 +57,7 @@ export function DuelCutIn() {
     <div
       key={duel.id}
       className="pointer-events-auto absolute inset-x-0 bottom-[76px] z-30 h-52 cursor-pointer overflow-hidden"
-      onClick={() => setDuel(null)}
+      onClick={close}
     >
       <div
         className="speed-lines absolute inset-x-[-5%] bottom-3 top-12 -skew-y-1 animate-slide-up border-y-[5px] border-white shadow-xl"
@@ -65,7 +69,7 @@ export function DuelCutIn() {
         <Boss
           seat={seat(duel.from)}
           mood={duel.outcome === 'mirror' ? 'shock' : 'smug'}
-          className="h-48 w-40 shrink-0 animate-slide-up"
+          className="h-28 w-20 sm:h-48 sm:w-40 shrink-0 animate-slide-up"
         />
         <div className="mb-6 flex min-w-0 flex-1 flex-col items-center text-center text-white">
           <span className="flex items-center gap-2">
@@ -93,7 +97,7 @@ export function DuelCutIn() {
               key={id}
               seat={seat(id)}
               mood={hurt ? 'angry' : 'smug'}
-              className="h-48 w-40 animate-slide-up"
+              className="h-28 w-20 sm:h-48 sm:w-40 animate-slide-up"
             />
           ))}
         </span>
@@ -110,6 +114,7 @@ export function MonopolyBanner() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = useGameStore.subscribe((s, p) => {
       if (s.branches === p.branches || !s.started || !p.started) return;
+      if (skipping.on) return;
       const id = Object.keys(s.branches).find(
         (c) =>
           s.branches[c].level === MAX_BRANCH_LEVEL &&
@@ -121,7 +126,7 @@ export function MonopolyBanner() {
         city: CITY_BY_ID[id]?.name ?? '',
         seat: s.players.findIndex((q) => q.id === s.branches[id].ownerId),
       });
-      timer = setTimeout(() => setHit(null), 2200);
+      timer = setTimeout(() => setHit(null), 3000);
     });
     return () => {
       off();

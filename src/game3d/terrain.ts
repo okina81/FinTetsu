@@ -198,8 +198,8 @@ export class Terrain {
   private paintGround(season: Season): void {
     const ctx = this.ground.getContext('2d')!;
     const base = {
-      spring: ['#a5d86a', '#93cc5b', '#b9e27e'],
-      summer: ['#86cc55', '#74bd49', '#9ad868'],
+      spring: ['#a6cf7c', '#98c56f', '#b4d88c'],
+      summer: ['#8bc068', '#7eb55c', '#9acb77'],
       autumn: ['#cfc765', '#c2b154', '#ddd37b'],
       winter: ['#a9bd8a', '#99b07e', '#b8c99a'],
     }[season];
@@ -235,6 +235,23 @@ export class Terrain {
       snow.addColorStop(1, 'rgba(226,236,246,0.12)');
       ctx.fillStyle = snow;
       ctx.fillRect(0, 0, W, H);
+    }
+    // 線路とマスの足もとは明るい土にして、マスを景色から浮かせる
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ctx.fillStyle =
+      season === 'winter' ? '#e9e6da' : '#ecdfb4';
+    ctx.lineWidth = PX * 0.44;
+    ctx.beginPath();
+    for (const { from, to } of ROUTES) {
+      const [a, b] = [NODE_BY_ID[from], NODE_BY_ID[to]];
+      ctx.moveTo(a.col * PX, a.row * PX);
+      ctx.lineTo(b.col * PX, b.row * PX);
+    }
+    ctx.stroke();
+    for (const n of NODES) {
+      ctx.beginPath();
+      ctx.arc(n.col * PX, n.row * PX, PX * 0.42, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.lineJoin = 'round';
     tracePaths(ctx);
@@ -418,9 +435,7 @@ export class Terrain {
       if (c.type === 'urban') flats.push({ col: c.x, row: c.y, r: 1.35 });
     // 特別なマスの建物と、マスのわきの小物の足もと
     for (const { at } of this.plan.special) flats.push({ ...at, r: 0.42 });
-    for (const { main, side } of this.plan.plain)
-      for (const at of side ? [main, side] : [main])
-        flats.push({ ...at, r: 0.16 });
+    for (const { main } of this.plan.plain) flats.push({ ...main, r: 0.16 });
     return flats;
   }
 
@@ -440,7 +455,7 @@ export class Terrain {
       built.every(([x, y]) => Math.hypot(x - c, y - r) > d);
     for (const [i, city] of CITIES.entries()) {
       const urban = city.type === 'urban';
-      const want = urban ? 10 + Math.round(city.population / 9) : 5;
+      const want = urban ? 7 + Math.round(city.population / 13) : 4;
       let n = 0;
       for (let k = 0; k < 90 && n < want; k++) {
         const a = hash2(i, k, 50) * Math.PI * 2;
@@ -478,7 +493,7 @@ export class Terrain {
 
     // ---- 線路ぞいの空き地に、低い小物をぽつぽつと
     for (const n of NODES)
-      for (let k = 0, put = 0; k < 14 && put < 2; k++) {
+      for (let k = 0, put = 0; k < 14 && put < 1; k++) {
         const c = n.col + (scatter(n.col, n.row, k + 60) - 0.5) * 2.2;
         const r = n.row + (scatter(n.col, n.row, k + 80) - 0.5) * 2.2;
         if (this.onTrack(c, r) || !isLand(c, r)) continue;
@@ -579,13 +594,7 @@ export class Terrain {
       }
     if (this.plan.special.some(({ at }) => near(at.col, at.row, 0.42)))
       return true;
-    if (
-      this.plan.plain.some(
-        ({ main, side }) =>
-          near(main.col, main.row, 0.2) ||
-          (side && near(side.col, side.row, 0.2)),
-      )
-    )
+    if (this.plan.plain.some(({ main }) => near(main.col, main.row, 0.2)))
       return true;
     return this.railCells.some(
       ([x1, y1, x2, y2]) =>

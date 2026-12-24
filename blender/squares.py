@@ -1,6 +1,6 @@
 """マスの台・記号・小物と、特別なマス（空港・温泉・カード売り場・大福引）の建物。
 
-1 マス = 2.0、画面の手前が -Y。名前の付け方：
+1 マス = 2.5、画面の手前が -Y。名前の付け方：
   base_*  マスの台          icon_*  台の上の記号
   sq_*    特別なマスの建物（マスの左奥か右奥のすみに置く。1.16 四方におさめる）
   p_* m_* c_*  プラス・マイナス・カードのマスのわきに置く小物（0.45 四方）
@@ -63,137 +63,91 @@ def nobori(color, x, y, h=0.8):
 
 
 # ---------------------------------------------------------------- マスの台
-@asset("base_plus")
-def _():
-    cyl("white", 0.65, 0.13, (0, 0, 0.125), n=28, bevel=0.02)
-    cyl("tint", 0.52, 0.06, (0, 0, 0.2), n=28, bevel=0.015)
-    for x, y, _a in ring(12, 0.585, 0.13):
-        cyl("gold", 0.042, 0.03, (x, y, 0.2), n=8)
+# 遠目でも色と形だけで分かるように、台は「白いふち＋1 色の面」だけにする。
+# ふつうのマスは丸、特別なマス（空港・温泉・カード売り場・大福引）は角丸の四角。
+def round_base():
+    cyl("white", 0.74, 0.13, (0, 0, 0.125), n=36, bevel=0.025)
+    cyl("tint", 0.62, 0.06, (0, 0, 0.2), n=36, bevel=0.015)
 
 
-@asset("base_minus")
-def _():
-    cyl("#3b3345", 0.65, 0.13, (0, 0, 0.125), n=28, bevel=0.02)
-    cyl("tint", 0.52, 0.06, (0, 0, 0.2), n=28, bevel=0.015)
-    for x, y, a in ring(14, 0.585):
-        box("yellow", (0.1, 0.13, 0.02), (x, y, 0.192), (0, 0, a + 0.6), 0)
-    for a, k in ((0.75, 1), (2.45, 0.85), (4.0, 1), (5.45, 0.8)):  # ひび
-        c, s = math.cos(a), math.sin(a)
-        pts = [(0.5, 0.03), (0.4, -0.035), (0.33, 0.03), (0.27 - 0.03 * k, 0.0), (0.34, 0.005), (0.41, -0.06), (0.5, -0.02)]
-        prism("#7d0f18", [(x * c - y * s, x * s + y * c) for x, y in pts], 0.006, (0, 0, 0.229), bevel=0)
+def rounded(a, r, n=5):
+    """1 辺 2a の角丸の四角。"""
+    return [(sx * (a - r) + math.cos(q + k * PI / 2 / n) * r, sy * (a - r) + math.sin(q + k * PI / 2 / n) * r)
+            for sx, sy, q in ((1, 1, 0), (-1, 1, PI / 2), (-1, -1, PI), (1, -1, PI * 1.5)) for k in range(n + 1)]
 
 
-@asset("base_card")
-def _():
-    for i, (x, y, a) in enumerate(ring(10, 0.55, 0.314)):  # 花びらのように広げたカード
-        box("white", (0.24, 0.27, 0.05), (x, y, 0.09 + (i % 2) * 0.02), (0, 0, a), 0)
-        box(("#ff8a2a", "#e8402f", "#8a5be0", "#2f8fe0", "#4fae4a")[i % 5], (0.1, 0.2, 0.052), (x + math.cos(a) * 0.055, y + math.sin(a) * 0.055, 0.092 + (i % 2) * 0.02), (0, 0, a), 0)
-    cyl("white", 0.56, 0.11, (0, 0, 0.14), n=28, bevel=0.02)
-    cyl("tint", 0.49, 0.05, (0, 0, 0.205), n=28, bevel=0.015)
+def square_base():
+    prism("white", rounded(0.74, 0.24), 0.13, (0, 0, 0.06), bevel=0.02)
+    prism("tint", rounded(0.62, 0.16), 0.045, (0, 0, 0.185), bevel=0.012)
 
 
-@asset("base_airport")
-def _():
-    f = len(parts)
-    cyl("white", 0.73, 0.13, (0, 0, 0.125), n=8, bevel=0.02)
-    cyl("#26406e", 0.68, 0.03, (0, 0, 0.19), n=8)
-    cyl("tint", 0.54, 0.06, (0, 0, 0.2), n=8, bevel=0.015)
-    spin(f, (0, 0, PI / 8))
-    for i, (x, y, a) in enumerate(ring(8, 0.585)):
-        box("yellow" if i % 2 else "white", (0.045, 0.26, 0.016), (x, y, 0.206), (0, 0, a), 0)
-    for x, y, a in ring(8, 0.655, PI / 8):
-        bead("lamp", 0.032, (x, y, 0.21))
+for _k in ("plus", "minus", "card"):
+    asset(f"base_{_k}")(round_base)
+for _k in ("airport", "spa", "shop", "lottery"):
+    asset(f"base_{_k}")(square_base)
 
 
-@asset("base_spa")
-def _():
-    cyl("#8a5a35", 0.62, 0.12, (0, 0, 0.12), n=24)
-    for i, (x, y, a) in enumerate(ring(13, 0.61, 0.24)):
-        blob("stone" if i % 3 else "#8f8b98", 0.115, (x, y, 0.15), (1.1, 1.1, 0.72), 1, 0.12, i)
-    cyl("#fff3d6", 0.52, 0.05, (0, 0, 0.2), n=24)
-    cyl("tint", 0.47, 0.05, (0, 0, 0.206), n=24, bevel=0.012)
-
-
-@asset("base_shop")
-def _():
-    cyl("white", 0.8, 0.13, (0, 0, 0.125), n=4, bevel=0.02)
-    cyl("gold", 0.72, 0.04, (0, 0, 0.188), n=4)
-    cyl("tint", 0.64, 0.06, (0, 0, 0.2), n=4, bevel=0.015)
-    for x, y, a in ring(4, 0.71):
-        cyl("crimson", 0.055, 0.03, (x, y, 0.215), n=4)
-
-
-@asset("base_lottery")
-def _():
-    prism("white", star(0.77, 0.62, 14), 0.1, (0, 0, 0.06), bevel=0)
-    prism("gold", star(0.72, 0.57, 14), 0.035, (0, 0, 0.16), bevel=0)
-    for i, (x, y, a) in enumerate(ring(14, 0.59, PI / 14)):
-        cyl(("red", "white")[i % 2], 0.05, 0.03, (x, y, 0.205), n=8)
-    cyl("tint", 0.51, 0.06, (0, 0, 0.2), n=24, bevel=0.015)
-
-
-# ---------------------------------------------------------------- 記号
+# ---------------------------------------------------------------- 記号（白 1 色で大きく）
 def plus_shape(a, b):
     return [(-b, -a), (b, -a), (b, -b), (a, -b), (a, b), (b, b), (b, a), (-b, a), (-b, b), (-a, b), (-a, -b), (-b, -b)]
 
 
 @asset("icon_plus")
 def _():
-    prism("#17459c", plus_shape(0.34, 0.135), 0.03, (0, 0, 0.215), bevel=0)
-    prism("white", plus_shape(0.3, 0.095), 0.055, (0, 0, 0.225), bevel=0.015)
+    prism("white", plus_shape(0.42, 0.135), 0.05, (0, 0, 0.225), bevel=0.012)
 
 
 @asset("icon_minus")
 def _():
-    box("#8d1320", (0.68, 0.28, 0.03), (0, 0, 0.23), bevel=0)
-    box("white", (0.6, 0.2, 0.06), (0, 0, 0.25), bevel=0.02)
+    box("white", (0.84, 0.27, 0.05), (0, 0, 0.25), bevel=0.015)
 
 
 @asset("icon_card")
 def _():
-    for x, a, c, z in ((-0.13, 0.32, "#2f8fe0", 0.232), (0.12, -0.16, "#e8402f", 0.252)):
-        box("#b06a00", (0.33, 0.45, 0.012), (x, 0, z), (0, 0, a), 0)
-        box("white", (0.29, 0.41, 0.03), (x, 0, z + 0.006), (0, 0, a), 0)
-        box(c, (0.22, 0.34, 0.036), (x, 0, z + 0.006), (0, 0, a), 0)
-    prism("gold", star(0.1, 0.045), 0.02, (0.12, 0, 0.27), bevel=0)
+    """重なった 2 枚のカード。"""
+    for x, a, c, z in ((-0.15, 0.3, "#2f7fe0", 0.225), (0.14, -0.17, "#e8402f", 0.25)):
+        f = len(parts)
+        prism("white", [(p * 0.66, q) for p, q in rounded(0.36, 0.07)], 0.03, (0, 0, 0), bevel=0)
+        prism(c, [(p * 0.6, q) for p, q in rounded(0.28, 0.04)], 0.036, (0, 0, 0), bevel=0)
+        spin(f, (0, 0, a), (x, 0, z))
 
 
 @asset("icon_airport")
 def _():
     """真上から見た旅客機。"""
-    half = [(0.36, 0), (0.31, 0.05), (0.12, 0.055), (-0.06, 0.34), (-0.15, 0.34), (-0.07, 0.055), (-0.23, 0.045), (-0.31, 0.14), (-0.37, 0.14), (-0.32, 0)]
-    out = half + [(x, -y) for x, y in half[-2:0:-1]]
+    half = [(0.36, 0), (0.31, 0.055), (0.12, 0.065), (-0.06, 0.36), (-0.17, 0.36), (-0.09, 0.06), (-0.23, 0.05), (-0.31, 0.15), (-0.38, 0.15), (-0.33, 0)]
+    out = [(x * 1.4, y * 1.4) for x, y in half + [(x, -y) for x, y in half[-2:0:-1]]]
     f = len(parts)
-    prism("#0b5a78", [(x * 1.13, y * 1.13) for x, y in out], 0.02, (0, 0, 0.222), bevel=0)
-    prism("white", out, 0.045, (0, 0, 0.228), bevel=0)
+    prism("white", out, 0.045, (0, 0, 0.226), bevel=0)
     spin(f, (0, 0, PI / 4))
 
 
 @asset("icon_spa")
 def _():
     """湯けむりと湯ぶね。"""
-    for i, x in enumerate((-0.17, 0, 0.17)):
-        h = 0.3 if i == 1 else 0.24
-        tube("white", [(x + math.sin(t / 5 * 2 * PI) * 0.035, -0.04 + t / 5 * h, 0.24) for t in range(6)], 0.032, 5)
-    arc = [(math.cos(PI + t / 10 * PI) * 0.31, math.sin(PI + t / 10 * PI) * 0.21 - 0.08, 0.24) for t in range(11)]
-    tube("white", arc, 0.04, 5)
+    for i, x in enumerate((-0.21, 0, 0.21)):
+        h = 0.42 if i == 1 else 0.33
+        tube("white", [(x + math.sin(t / 5 * 2 * PI) * 0.045, -0.04 + t / 5 * h, 0.24) for t in range(6)], 0.045, 5)
+    arc = [(math.cos(PI + t / 10 * PI) * 0.41, math.sin(PI + t / 10 * PI) * 0.29 - 0.07, 0.24) for t in range(11)]
+    tube("white", arc, 0.055, 5)
 
 
 @asset("icon_shop")
 def _():
-    for x, a, c, z in ((-0.17, 0.42, "#2fb8a0", 0.23), (0.17, -0.42, "#ff8a2a", 0.23), (0, 0, "#e8325a", 0.255)):
-        y = 0.03 if x == 0 else -0.03
-        box("white", (0.25, 0.37, 0.03), (x, y, z), (0, 0, a), 0)
-        box(c, (0.185, 0.3, 0.036), (x, y, z), (0, 0, a), 0)
-    prism("gold", star(0.085, 0.038), 0.02, (0, 0.03, 0.272), bevel=0)
+    """円マークのついたカード。"""
+    prism("white", [(x * 0.8, y) for x, y in rounded(0.45, 0.09)], 0.04, (0, 0, 0.225), bevel=0.01)
+    c, z = "#8a4fe0", 0.262
+    for s in (-1, 1):
+        box(c, (0.08, 0.27, 0.02), (s * 0.085, 0.13, z), (0, 0, s * -0.66), 0)
+    box(c, (0.08, 0.3, 0.02), (0, -0.11, z), bevel=0)
+    for y in (-0.02, -0.13):
+        box(c, (0.32, 0.055, 0.021), (0, y, z), bevel=0)
 
 
 @asset("icon_lottery")
 def _():
-    """福引の玉と星。"""
-    cyl("white", 0.36, 0.035, (0, 0, 0.235), n=20)
-    cyl("red", 0.31, 0.04, (0, 0, 0.237), n=20)
-    prism("gold", star(0.25, 0.12), 0.035, (0, 0, 0.255), bevel=0.008)
+    """大きな星。"""
+    prism("white", star(0.5, 0.23), 0.045, (0, 0, 0.225), bevel=0.01)
 
 
 # ---------------------------------------------------------------- 特別なマスの建物

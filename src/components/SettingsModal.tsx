@@ -3,6 +3,7 @@ import {
   GAME_SPEEDS,
   useSettingsStore,
   type Quality,
+  type RivalPace,
 } from '@/store/settingsStore';
 import { useViewStore } from '@/store/viewStore';
 import { useState } from 'react';
@@ -56,6 +57,12 @@ const QUALITIES: [Quality, string][] = [
   ['light', '軽い'],
 ];
 
+const PACES: [RivalPace, string, string][] = [
+  ['click', 'じっくり', '1つずつ、クリックで進みます'],
+  ['auto', 'ふつう', '読める速さで進み、クリックで早送りできます'],
+  ['digest', 'まとめだけ', '飛ばして、自分に関わることだけ知らせます'],
+];
+
 /** 音量・速度・画質・全画面。 */
 export function SettingsModal({ onClose }: { onClose: () => void }) {
   const s = useSettingsStore();
@@ -105,6 +112,25 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
+        </div>
+        <div>
+          <p className="mb-1 text-sm">ライバルの番</p>
+          <div className="flex gap-2">
+            {PACES.map(([v, label]) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={s.rivalPace === v}
+                onClick={() => s.setRivalPace(v)}
+                className={`btn flex-1 px-1 ${s.rivalPace === v ? 'btn-on' : ''}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-ink-soft">
+            {PACES.find(([v]) => v === s.rivalPace)?.[2]}
+          </p>
         </div>
         <div>
           <p className="mb-1 text-sm">画質</p>

@@ -8,7 +8,7 @@ import type { Sparks } from './effects';
 import { nodeX, nodeZ, hash2 } from './coords';
 
 /** 店の置き場所（マスの右奥）と大きさ。World と共有する。 */
-export const SHOP = { dx: 1.02, dz: -0.98, scale: 0.92 };
+export const SHOP = { dx: 1.28, dz: -1.24, scale: 0.92 };
 
 /** 線 1 本ぶんのデータの並び（float 24 個）。 */
 const STRIDE = 24;

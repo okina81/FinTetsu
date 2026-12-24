@@ -18,4 +18,6 @@ export const ACT_TIME: Record<MischiefAct, number> = {
 /** 変身する瞬間（秒）。 */
 export const MORPH_AT = 1.75;
 /** ライバルの悪さを読む時間（ミリ秒・等速）。 */
-export const ACT_READ = 800;
+export const ACT_READ = 2200;
+/** カードの攻防のカットインを出しておく時間（ミリ秒・等速）。 */
+export const DUEL_MS = 3600;

@@ -342,6 +342,11 @@ const DX_BONUS = 0.1;
 
 /** SaaS 加入中、自社拠点に止まられたときの取引額（収入）の倍率（マッチング上乗せ）。 */
 const SAAS_MATCH_MULT = 1.25;
+/** 他社の店に止まったとき、現金なら払う額（純粋関数）。 */
+export const tollOf = (
+  level: keyof typeof BRANCH_SPECS,
+  saas: boolean,
+): number => Math.round(BRANCH_SPECS[level].fee * (saas ? SAAS_MATCH_MULT : 1));
 
 /** 補助金の還元率（投資額に対して戻る割合）。SaaS 加入中は手厚い。 */
 const SUBSIDY_RATE = 0.3;
@@ -2077,9 +2082,7 @@ function arrive(set: SetState, get: GetState): void {
   const branch = branches[dest];
   if (branch && branch.ownerId !== me.id) {
     const owner = players.find((p) => p.id === branch.ownerId);
-    const cash = Math.round(
-      BRANCH_SPECS[branch.level].fee * (owner?.saas ? SAAS_MATCH_MULT : 1),
-    );
+    const cash = tollOf(branch.level, !!owner?.saas);
     set({
       phase: 'pay',
       bill: {

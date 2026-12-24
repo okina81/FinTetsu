@@ -23,6 +23,7 @@ import { Sheet, useActor } from './Sheet';
 import { MischiefOverlay } from './Mischief';
 import { AirportSheet, LotterySheet, ShopSheet, SpaSheet } from './Squares';
 import { newsOf } from '@/game/squares';
+import { MonthPips } from './Glyphs';
 import { Tip } from './Tip';
 import { Boss, Face, Icon, useSeat, type IconName } from './Art';
 
@@ -36,8 +37,7 @@ function Next({
   label?: string;
   show: boolean;
 }) {
-  if (!show)
-    return <p className="mt-3 text-center text-sm text-ink-soft">・・・</p>;
+  if (!show) return null;
   return (
     <div className="mt-3 text-center">
       <button
@@ -86,7 +86,6 @@ function SquareOverlay() {
     const full = me.cards.length >= HAND_MAX;
     return (
       <Sheet low wide tone="gold" title="カードマス：1枚えらぶ">
-        <Tip id="card">カードは、サイコロの前に1枚使えます。</Tip>
         <div className="flex justify-center gap-2 sm:gap-4">
           {sq.cards.map((id, i) => (
             <button
@@ -118,29 +117,32 @@ function SquareOverlay() {
     );
   return (
     <Sheet low tone="blue" title="プラスマス">
-      {sq.canLink && <Tip id="plus">いまの現金か、締め日ごとに入る線か。</Tip>}
       <News text={newsOf(me.position, 'plus', turn)} />
       <div className="flex gap-2">
         <Pick
           first
           plus
-          title="現金をもらう"
+          title="現金"
           amount={`＋${formatMan(sq.amount)}`}
           onSelect={() => choose(0)}
-        >
-          すぐ使える
-        </Pick>
+        />
         {sq.canLink && (
           <Pick
             title={
               <>
                 <Icon name="link" className="-my-1 h-8 w-8" />
-                線をのばす
+                取引線
               </>
             }
             onSelect={() => choose(1)}
           >
-            好きな店から取引線を1本。締め日のたびに入金
+            <span
+              role="img"
+              aria-label="締め日のたびに入金"
+              className="flex items-center gap-1 font-display text-lg text-plus"
+            >
+              ＋ <MonthPips left={2} /> ＋ <MonthPips left={2} /> ＋ …
+            </span>
           </Pick>
         )}
       </div>
@@ -269,7 +271,7 @@ function ArrivalOverlay() {
             </div>
           )}
         </div>
-        <Next show={!me.isCpu} onNext={close} />
+        <Next show onNext={close} />
       </Sheet>
     </>
   );
@@ -422,7 +424,7 @@ export function TurnBanner() {
   useEffect(() => {
     if (!key) return;
     setShown(key);
-    const t = setTimeout(() => setShown(''), 1400);
+    const t = setTimeout(() => setShown(''), 1700);
     return () => clearTimeout(t);
   }, [key]);
   if (!shown || shown !== key || !me) return null;

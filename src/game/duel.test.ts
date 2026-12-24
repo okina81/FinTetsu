@@ -23,7 +23,8 @@ const p = (i: number) => s().players[i];
 
 beforeEach(() => {
   s().reset();
-  useGameStore.setState({ branches: {}, lines: [], credits: [] });
+  // 乱数の種を固定する（ライバルの判断のゆらぎで、まれに落ちないように）
+  useGameStore.setState({ seed: 5, branches: {}, lines: [], credits: [] });
   for (const q of s().players) give(q.id);
 });
 

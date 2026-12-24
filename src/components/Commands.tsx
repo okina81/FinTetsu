@@ -10,9 +10,10 @@ import { CITY_TYPE_CSS, CITY_TYPE_LABEL } from '@/game/theme';
 import { shopName } from '@/game/shopName';
 import { nodeAt } from '@/game3d/coords';
 import { stepOrBack } from '@/game/moveInput';
-import { skipRivals } from '@/hooks/useCpuController';
+import { nextBeat } from '@/hooks/useCpuController';
 import { useInputLayer, type Button } from '@/input/input';
 import { Icon } from './Art';
+import { Key } from './Glyphs';
 import { Cmd, Win, Z } from './Window';
 
 const DIR: Partial<Record<Button, [number, number]>> = {
@@ -61,10 +62,10 @@ export function BoardInput() {
         } else if (b === 'b' && !repeat) s.stepBack();
         return;
       }
-      // ライバルの番は、決定ボタンで飛ばせる
-      if (b === 'a' && !repeat && me?.isCpu) {
+      // ライバルの番は、決定ボタンで次へ、押しっぱなしで早送り
+      if (b === 'a' && me?.isCpu) {
         const out = s.players.some((p) => !p.isCpu && p.bankrupt);
-        if (!out && !view.cinema) skipRivals();
+        if (!out && !view.cinema) nextBeat();
         return;
       }
       if (b === 'b' && !repeat) {
@@ -136,39 +137,44 @@ export function MoveBar() {
 
   return (
     <div className="pointer-events-auto flex animate-slide-up flex-wrap items-end gap-2 short:max-w-[320px]">
-      <span className="outlined whitespace-nowrap font-display text-2xl text-ink">
-        あと
-        <span
-          key={steps}
-          className="inline-block min-w-[1.1em] animate-pop-in text-center text-8xl leading-[0.85] text-minus"
-        >
-          {steps}
-        </span>
+      {/* 残りの歩数は、列車の上の数字で見せる */}
+      <span className="sr-only" aria-live="polite">
+        あと{steps}マス
       </span>
       <button
         type="button"
-        className="btn btn-gold"
+        aria-label="目的地へ1マス進む"
+        title="目的地へ1マス進む（長押しで走る）"
+        className="btn btn-gold !px-3"
         disabled={busy}
         onClick={() => s().autoStep()}
       >
-        <Icon name="goal" className="-my-1 h-7 w-7" />
-        目的地へ1マス
+        <span className="font-display text-xl text-minus">▶</span>
+        <Icon name="goal" className="-my-1 h-9 w-9" />
+        <Key>Enter</Key>
       </button>
       <button
         type="button"
-        className="btn"
+        aria-label="1マスもどる"
+        title="1マスもどる"
+        className="btn !px-3"
         disabled={!canBack}
         onClick={() => s().stepBack()}
       >
-        ↩ もどる
+        <span className="text-2xl leading-none">↩</span>
+        <Key>Esc</Key>
       </button>
       <button
         type="button"
         aria-pressed={highlightOn}
-        className={`btn ${highlightOn ? 'btn-on' : ''}`}
+        aria-label="止まれるマスを光らせる"
+        title="止まれるマスを光らせる"
+        className={`btn !px-3 ${highlightOn ? 'btn-on' : ''}`}
         onClick={() => s().setHighlightOn(!highlightOn)}
       >
-        止まれるマス
+        <span
+          className={`h-6 w-6 rounded-full border-[5px] ${highlightOn ? 'border-[#ffe14a] shadow-[0_0_8px_#ffe14a]' : 'border-slate-400'}`}
+        />
       </button>
     </div>
   );
@@ -242,11 +248,22 @@ export function PropertyTable({
           const cells = (
             <>
               <span className="truncate text-left">
-                {have ? '★ ' : next ? '☆ ' : '　 '}
+                <Icon
+                  name="home"
+                  className={`mr-1 inline-block ${['h-4 w-4', 'h-5 w-5', 'h-6 w-6', 'h-7 w-7', 'h-8 w-8'][lv - 1]} -my-1 ${have || next ? '' : 'opacity-40 grayscale'}`}
+                />
                 {shopName(city.product, lv)}
               </span>
-              <span className="text-right tabular-nums">{formatMan(cost)}</span>
-              <span className="text-right tabular-nums">{formatMan(gain)}</span>
+              <span
+                className={`text-right tabular-nums ${buy && !canBuy ? 'text-minus' : ''}`}
+              >
+                {formatMan(cost)}
+              </span>
+              <span
+                className={`text-right tabular-nums ${have ? '' : 'text-plus'}`}
+              >
+                ＋{formatMan(gain)}
+              </span>
               <span className="text-right font-display tabular-nums">
                 {Math.round((gain / cost) * 100)}%
               </span>
