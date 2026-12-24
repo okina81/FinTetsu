@@ -76,7 +76,7 @@ export function lessonStep(s: {
 export const bestLink = (options: Pick<LinkOption, 'cashGain'>[]): number =>
   options.reduce((b, o, i) => (o.cashGain > options[b].cashGain ? i : b), 0);
 
-type LessonState = Parameters<typeof lessonStep>[0] &
+type LessonState = Omit<Parameters<typeof lessonStep>[0], 'lines'> &
   Parameters<typeof closeBooks>[0] & {
     turn: number;
     movePath: string[];
@@ -107,7 +107,7 @@ export const LESSON_RULES: Record<
   moveStep: (s, _, to) => lessonWay(s).includes(to as string),
   moveAlongPath: (s, _, path) =>
     lessonWay(s).includes((path as string[])[0]) &&
-    (path as string[]).at(-1) === LESSON_GOAL,
+    (path as string[]).slice(-1)[0] === LESSON_GOAL,
   stepBack: () => false,
   buildBranch: (_, step) => step === 'buy',
   openLink: (_, step) => step === 'link',
