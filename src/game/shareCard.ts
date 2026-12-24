@@ -14,7 +14,7 @@ export type ShareInfo = {
 export type Mark = '👑' | '🟩' | '🟥' | '💥' | '⬜';
 
 /**
- * 締め日 1 回を 1 文字で表す。
+ * 集金日 1 回を 1 文字で表す。
  *   💥 倒産 / 👑 入金が全社で 1 位 / 🟩 黒字 / 🟥 赤字 / ⬜ 動きなし
  */
 export function markOf(d: DominoEntry, id: string): Mark {
@@ -109,7 +109,7 @@ export async function drawShareCard(s: ShareInfo): Promise<Blob | null> {
   text('総資産', 330, 215, 28, '#5d678c');
   text(formatMan(s.assets), 330, 270, 52, '#1d6fe0');
 
-  // 締め日ごとの成績を、ドミノの札で並べる
+  // 集金日ごとの成績を、ドミノの札で並べる
   const colors: Record<Mark, string> = {
     '👑': '#ffc62b',
     '🟩': '#37b36a',

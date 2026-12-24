@@ -74,7 +74,7 @@ describe('recordsStore', () => {
     expect(s().records.winsByDifficulty.normal).toBe(0);
   });
 
-  it('最高総資産・最多拠点数は最大値で更新される', () => {
+  it('最高総資産・最多店数は最大値で更新される', () => {
     s().recordGameEnd(
       makeSnapshot({
         totalAssets: { p1: 5_000_000, p2: 0 },

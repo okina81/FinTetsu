@@ -38,7 +38,7 @@ export type City = {
   y: number;
   population: number; // 10-100
   industryIndex: number; // 10-100
-  /** 名産（拠点の店名になる。例：札幌の「みそラーメン」）。 */
+  /** 名産（店の店名になる。例：札幌の「みそラーメン」）。 */
   product: string;
   ownerId?: string | null;
   branchLevel?: 0 | 1 | 2 | 3 | 4 | 5;
@@ -54,15 +54,15 @@ export type Route = {
  * 手番のフェーズ。
  *   roll       : サイコロ待ち（カードを 1 枚使える）
  *   move       : 出目が確定し、1 マスずつ移動中
- *   sos        : 締め月に取引先が危ないとき、助けるか切るかを選ぶ
+ *   sos        : 集金月に取引先が危ないとき、助けるか切るかを選ぶ
  *   square     : プラス / マイナス / カードマスの二択（選ぶと手番終了）
  *   pay        : 他社の駅での支払い（いま現金 / あとで掛け）
- *   link       : 取引線を張る相手を選ぶ
+ *   link       : 線を張る相手を選ぶ
  *   arrival    : 目的地に一番乗りした演出中
  *   event      : 駅でイベントカードを引いた（カード演出中）
  *   action     : 駅での行動（出店・強化・銀行など）
  *   mischief   : アカジンの悪さの演出中（閉じると手番終了）
- *   closing    : 締め日（3 か月ごと）の決済ドミノ
+ *   closing    : 集金日（3 か月ごと）の決済ドミノ
  *   settlement : 3 月末の決算発表中
  *   gameover   : ゲーム終了（結果表示）
  */
@@ -96,13 +96,13 @@ export type Player = {
   bankrupt: boolean;
   /** 1 度目の倒産から再建したか。もう 1 度倒れると脱落する。 */
   revived: boolean;
-  /** 保険証券：次の締め日、取引先の倒産で損をしない。 */
+  /** 保険証券：次の集金日、取引先の倒産で損をしない。 */
   insured: boolean;
-  /** 倍増伝票：次の締め日、線からの入金が 2 倍。 */
+  /** 倍増伝票：次の集金日、線からの入金が 2 倍。 */
   boosted: boolean;
-  /** DX 化レベル（0〜3）。全拠点の売上に永続ブーストがかかる。 */
+  /** DX 化レベル（0〜3）。全部の店の売上に永続ブーストがかかる。 */
   dx: number;
-  /** 経営支援SaaS（ビジネスマッチング）に加入中か。締め日ごとに会費。 */
+  /** 経営支援SaaS（ビジネスマッチング）に加入中か。集金日ごとに会費。 */
   saas: boolean;
   /** 手持ちカード（最大 HAND_MAX 枚）。 */
   cards: HandCardId[];
@@ -124,18 +124,18 @@ export type Player = {
 export const WHOLESALER = 'wholesaler';
 
 /**
- * 掛け（あとで払う約束）の 1 本。dueTurn の締め日に、buyer が supplier へ
+ * 掛け（あとで払う約束）の 1 本。dueTurn の集金日に、buyer が supplier へ
  * 現金で払う。払えなければ buyer は倒産し、supplier は受け取れない。
  */
 export type TradeCredit = {
   id: string;
-  /** 売り手（代金を受け取る側＝売掛金を持つ）。問屋なら WHOLESALER。 */
+  /** 売り手（代金を受け取る側＝あとでもらうお金を持つ）。問屋なら WHOLESALER。 */
   supplierId: string;
-  /** 買い手（代金をあとで払う側＝買掛金を持つ）。 */
+  /** 買い手（代金をあとで払う側＝あとで払うお金を持つ）。 */
   buyerId: string;
   /** 金額（円）。 */
   amount: number;
-  /** 支払期日の締め日（ターン）。 */
+  /** 支払期日の集金日（ターン）。 */
   dueTurn: number;
 };
 
@@ -163,6 +163,8 @@ export type GameConfig = {
   maxTurn: 12 | 36 | 60;
   /** 「きょうの決戦」の日付（YYYY-MM-DD）。その日は全員が同じ条件になる。 */
   daily?: string;
+  /** チュートリアル。セーブも戦績も残さない。 */
+  lesson?: boolean;
 };
 
 /** ゲームログ 1 件（画面の出来事ログ・履歴用）。 */

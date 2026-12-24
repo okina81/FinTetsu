@@ -16,7 +16,7 @@ const YEARS: { value: GameConfig['maxTurn']; label: string; desc: string }[] = [
   {
     value: 12,
     label: '1年決戦',
-    desc: '店も線もある中盤から始まる短期戦',
+    desc: 'すぐ終わる。店を持った状態から始まる',
   },
   {
     value: 36,
@@ -26,23 +26,27 @@ const YEARS: { value: GameConfig['maxTurn']; label: string; desc: string }[] = [
   {
     value: 60,
     label: '5年',
-    desc: `じっくり経営。途中でも総資産${formatMan(victoryAssetsOf(60))}に届けば勝ち`,
+    desc: `じっくり遊ぶ。途中でも総資産${formatMan(victoryAssetsOf(60))}に届けば勝ち`,
   },
 ];
 const LEVELS: { value: Difficulty; label: string; desc: string }[] = [
-  { value: 'easy', label: 'やさしい', desc: 'ライバルはのんびり経営' },
-  { value: 'normal', label: 'ふつう', desc: 'ライバルは標準的な判断' },
+  {
+    value: 'easy',
+    label: 'やさしい',
+    desc: 'ライバルはのんびり。はじめての人に',
+  },
+  { value: 'normal', label: 'ふつう', desc: 'ちょうどいい手ごたえ' },
   {
     value: 'hard',
     label: 'むずかしい',
-    desc: 'ライバルは支払いを読みきり、危ない線を切る',
+    desc: 'ライバルがしっかり考えて攻めてくる',
   },
 ];
 
 const PERSONA_BLURB: Record<(typeof CPU_STYLE_ORDER)[number], string> = {
-  aggressive: '攻撃型・借入も辞さない',
-  defensive: '守備型・堅実経営',
-  balanced: '中庸・バランス重視',
+  aggressive: 'どんどん攻める',
+  defensive: 'こつこつ守る',
+  balanced: 'ほどよくバランス',
 };
 
 /** 選択肢から 1 つ選ぶ行。 */
@@ -96,10 +100,12 @@ export function GameSetup({
   const [name, setName] = useState(last?.playerName ?? 'あなた');
   const [cpuCount, setCpuCount] = useState<1 | 2 | 3>(last?.cpuCount ?? 3);
   const [difficulty, setDifficulty] = useState(
-    known(last?.difficulty, LEVELS, 'normal'),
+    known(last?.difficulty, LEVELS, 'easy'),
   );
   const [maxTurn, setMaxTurn] = useState(known(last?.maxTurn, YEARS, 12));
 
+  /** ライバルの数と名前は、変えたい人だけが開く。 */
+  const [more, setMore] = useState(false);
   const saved = useGameStore((s) => s.hasSavedGame)();
 
   const start = () => {
@@ -146,44 +152,52 @@ export function GameSetup({
         onChange={setMaxTurn}
       />
       <Choice
-        label="ライバルの数"
-        options={([1, 2, 3] as const).map((v) => ({
-          value: v,
-          label: `${v}人`,
-        }))}
-        value={cpuCount}
-        onChange={setCpuCount}
-      />
-      <ul className="-mt-1 flex flex-col gap-1 text-xs">
-        {CPU_STYLE_ORDER.slice(0, cpuCount).map((style, i) => (
-          <li
-            key={style}
-            className="flex items-center gap-2 rounded-lg bg-white px-2 py-1"
-          >
-            <Face seat={i + 1} color={PLAYER_COLORS[i + 1]} />
-            <span>{PERSONA_NAMES[style]}</span>
-            <span className="ml-auto text-ink-soft">
-              {PERSONA_BLURB[style]}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <Choice
         label="ライバルの強さ"
         options={LEVELS}
         value={difficulty}
         onChange={setDifficulty}
       />
-      <label className="block">
-        <span className="mb-1 block text-sm">社長の名前</span>
-        <input
-          type="text"
-          value={name}
-          maxLength={NAME_MAX}
-          onChange={(e) => setName(e.target.value)}
-          className="w-full rounded-xl border-2 border-frame-dark bg-white px-3 py-2 outline-none focus:border-[#ff8a00]"
-        />
-      </label>
+      {more ? (
+        <>
+          <Choice
+            label="ライバルの数"
+            options={([1, 2, 3] as const).map((v) => ({
+              value: v,
+              label: `${v}人`,
+            }))}
+            value={cpuCount}
+            onChange={setCpuCount}
+          />
+          <ul className="-mt-1 flex flex-col gap-1 text-xs">
+            {CPU_STYLE_ORDER.slice(0, cpuCount).map((style, i) => (
+              <li
+                key={style}
+                className="flex items-center gap-2 rounded-lg bg-white px-2 py-1"
+              >
+                <Face seat={i + 1} color={PLAYER_COLORS[i + 1]} />
+                <span>{PERSONA_NAMES[style]}</span>
+                <span className="ml-auto text-ink-soft">
+                  {PERSONA_BLURB[style]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <label className="block">
+            <span className="mb-1 block text-sm">社長の名前</span>
+            <input
+              type="text"
+              value={name}
+              maxLength={NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-xl border-2 border-frame-dark bg-white px-3 py-2 outline-none focus:border-[#ff8a00]"
+            />
+          </label>
+        </>
+      ) : (
+        <button type="button" className="btn" onClick={() => setMore(true)}>
+          ライバルの数と名前を変える
+        </button>
+      )}
     </Win>
   );
 }

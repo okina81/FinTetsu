@@ -9,6 +9,7 @@ import {
   skipping,
   useNarrator,
 } from '@/store/narrator';
+import { HELPER, helperView } from '@/game/advisor';
 import { ACT_READ, ACT_TIME, DUEL_MS } from '@/game/akajinShow';
 import {
   autoStep,
@@ -43,6 +44,13 @@ const keyOf = (s: GameStore) =>
   s.started ? `${s.seed}:${s.turn}:${s.currentPlayerIndex}:${s.phase}` : '';
 const cpuTurn = (s: GameStore) =>
   s.started && !!s.players[s.currentPlayerIndex]?.isCpu;
+/** 人の手を借りずに進む番か（ライバルの番か、おまかせ中）。 */
+const driven = (s: GameStore) =>
+  cpuTurn(s) || (s.started && useViewStore.getState().auto !== 'off');
+
+/** 考える社長。おまかせ中の自分の番だけ、手伝いの社長に代わる。 */
+const brain = () => (cpuTurn(get()) ? get() : helperView(get()));
+const mind = () => (cpuTurn(get()) ? undefined : HELPER);
 
 /** 間がたち、実況も読み終わっていたら、次の一手へ。 */
 function proceed(): void {
@@ -55,7 +63,7 @@ function proceed(): void {
 /** ライバルの番を 1 つ先へ送る（クリック・決定ボタン）。 */
 export function nextBeat(): void {
   const s = get();
-  if (!cpuTurn(s) || useViewStore.getState().cinema) return;
+  if (!driven(s) || useViewStore.getState().cinema) return;
   const n = useNarrator.getState();
   if (n.line) {
     n.next();
@@ -74,11 +82,14 @@ export function nextBeat(): void {
 /**
  * ライバルの番を、間をとりながら 1 手ずつ進める。考える中身は game/cpu.ts。
  * 1 マスずつの移動は 3D 盤面が commitStep を呼ぶので、ここでは待つ。
- * 締め日と決算は全員で見る画面なので、閉じるのは人間の操作に任せる。
+ * 集金日と決算は全員で見る画面なので、閉じるのは人間の操作に任せる。
  */
 export function useCpuController(): void {
   useEffect(() => {
     let handled = '';
+    /** 「この番だけ」を頼まれた番。 */
+    let autoTurn = '';
+    const turnOf = (s: GameStore) => `${s.turn}:${s.currentPlayerIndex}`;
 
     const later = (ms: number, fn: () => void) => {
       const speed = useSettingsStore.getState().gameSpeed || 1;
@@ -96,18 +107,18 @@ export function useCpuController(): void {
       const me = s.players[s.currentPlayerIndex];
       const key = keyOf(s);
       if (!key) handled = ''; // タイトルに戻ったら、続きからでも動けるように
-      if (!key || !me?.isCpu || key === handled) return;
+      if (!key || !me || !driven(s) || key === handled) return;
       if (useViewStore.getState().cinema) return; // 目的地の発表が終わるまで待つ
       if (s.phase === 'move' && s.pendingSteps.length > 0) return;
       handled = key;
 
       switch (s.phase) {
         case 'roll':
-          if (useSettingsStore.getState().rivalPace === 'digest')
+          if (me.isCpu && useSettingsStore.getState().rivalPace === 'digest')
             return later(500, skipRivals);
           return later(WAIT.roll, () => {
             const before = get().duel;
-            if (decideCard(get()))
+            if (decideCard(brain(), mind()))
               later(get().duel !== before ? WAIT.duel : WAIT.card, () =>
                 get().rollDice(),
               );
@@ -115,13 +126,14 @@ export function useCpuController(): void {
           });
         case 'move':
           return later(WAIT.move, () => {
-            const route = pickMove(get());
+            const route = pickMove(brain());
             if (route) get().moveAlongPath(route.path.slice(1));
           });
         case 'square':
         case 'pay':
         case 'link':
-          return later(WAIT.choice, () => void decideChoice(get()));
+        case 'sos':
+          return later(WAIT.choice, () => void decideChoice(brain(), mind()));
         case 'event':
           return later(WAIT.choice, () => get().applyEventCard());
         case 'mischief':
@@ -138,11 +150,13 @@ export function useCpuController(): void {
             const before = get();
             muted = true;
             try {
-              runCpuActions(get);
+              runCpuActions(brain, mind());
             } finally {
               muted = false;
             }
-            useNarrator.getState().say(digestOf(linesFrom(get(), before)));
+            useNarrator
+              .getState()
+              .say(digestOf(linesFrom(get(), before, true)));
             later(WAIT.endTurn, () => get().endTurn());
           });
       }
@@ -155,10 +169,19 @@ export function useCpuController(): void {
         n.clear();
         n.setDigest(null);
       } else if (!muted) {
-        n.say(linesFrom(s, p));
+        n.say(linesFrom(s, p, driven(s) && !cpuTurn(p)));
         // 自分の番になったら、残りは出さない
-        if (!cpuTurn(s)) n.clear();
+        if (!driven(s)) n.clear();
       }
+      // 「この番だけ」のおまかせは、番が変わったら終わり
+      const { auto, setAuto } = useViewStore.getState();
+      if (
+        auto !== 'off' &&
+        (!s.started ||
+          s.phase === 'gameover' ||
+          (auto === 'turn' && turnOf(s) !== autoTurn))
+      )
+        setAuto('off');
       // ダイジェストは、サイコロをふるまで
       if (n.digest && !cpuTurn(s) && s.phase !== 'roll') n.setDigest(null);
     });
@@ -178,6 +201,18 @@ export function useCpuController(): void {
     const unsub = useGameStore.subscribe(handle);
     const unsubView = useViewStore.subscribe((v, p) => {
       if (p.cinema && !v.cinema) handle();
+      if (v.auto === p.auto) return;
+      if (v.auto === 'turn') autoTurn = turnOf(get());
+      if (cpuTurn(get())) return;
+      if (p.auto === 'off') {
+        handled = '';
+        handle();
+      } else if (v.auto === 'off') {
+        // 考えかけの手は捨てて、続きは自分で決めてもらう
+        clearTimeout(jobTimer);
+        job = null;
+        useNarrator.getState().clear();
+      }
     });
     return () => {
       offTalk();
@@ -192,7 +227,7 @@ export function useCpuController(): void {
 }
 
 /**
- * ライバルの番を飛ばす。自分の番か、全員で見る場面（締め日・決算）に
+ * ライバルの番を飛ばす。自分の番か、全員で見る場面（集金日・決算）に
  * なったら止まる。飛ばした間の、自分に関わる出来事はまとめて残す。
  */
 export function skipRivals(): void {

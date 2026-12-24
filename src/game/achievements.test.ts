@@ -144,7 +144,7 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('last-standing');
   });
 
-  it('拠点10ヶ所以上で rail-tycoon が解除される', () => {
+  it('店10ヶ所以上で rail-tycoon が解除される', () => {
     const branches: Record<string, Branch> = {};
     for (let i = 0; i < 10; i++) {
       branches[`city${i}`] = { ownerId: 'p1', level: 1 };
@@ -158,7 +158,7 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('rail-tycoon');
   });
 
-  it('拠点が9ヶ所以下では rail-tycoon は解除されない', () => {
+  it('店が9ヶ所以下では rail-tycoon は解除されない', () => {
     const branches: Record<string, Branch> = {};
     for (let i = 0; i < 9; i++) {
       branches[`city${i}`] = { ownerId: 'p1', level: 1 };
@@ -172,7 +172,7 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).not.toContain('rail-tycoon');
   });
 
-  it('Lv5拠点保有で headquarters が解除される', () => {
+  it('Lv5店保有で headquarters が解除される', () => {
     const snap = makeSnapshot({
       branches: { tokyo: { ownerId: 'p1', level: 5 } },
     });
@@ -184,11 +184,11 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('headquarters');
   });
 
-  it('借入ありで勝利すると leverage-management が解除される', () => {
+  it('借金ありで勝利すると leverage-management が解除される', () => {
     const snap = makeSnapshot({
       winnerId: 'p1',
       players: [
-        makePlayer({ id: 'p1', debt: 1_000_000 }),
+        makePlayer({ id: 'p1', borrowed: true }),
         makePlayer({ id: 'p2', isCpu: true }),
       ],
     });
@@ -200,7 +200,7 @@ describe('achievements: evaluateAchievements', () => {
     expect(unlocked).toContain('leverage-management');
   });
 
-  it('借入なしで勝利すると debt-free が解除される（loan ログなし）', () => {
+  it('借金なしで勝利すると debt-free が解除される（loan ログなし）', () => {
     const snap = makeSnapshot({ winnerId: 'p1' });
     const unlocked = evaluateAchievements(
       snap,
@@ -267,12 +267,12 @@ describe('achievements: evaluateAchievements', () => {
     const snap = makeSnapshot({
       log: [
         log(
-          '🤝 イケイケ商事 は 大阪 の あなた の拠点を ¥500万 で買収！',
+          '🤝 イケイケ商事 は 大阪 の あなた の店を ¥500万 で買収！',
           'trade',
           'p2',
         ),
         log(
-          '🤝 イケイケ商事 は 名古屋 の 堅実物産 の拠点を ¥300万 で買収！',
+          '🤝 イケイケ商事 は 名古屋 の 堅実物産 の店を ¥300万 で買収！',
           'trade',
           'p2',
         ),

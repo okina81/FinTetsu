@@ -4,10 +4,12 @@ import { HAND_CARDS, HAND_MAX } from '@/game/handCards';
 import { CITY_BY_ID, NODE_BY_ID } from '@/game/mapData';
 import { graphDistance } from '@/game/pathfind';
 import { sellPriceOf } from '@/game/squares';
+import { useAdvice } from '@/hooks/useAdvice';
 import { Icon } from './Art';
 import { HandCardFace } from './Cards';
 import { Confetti } from './Confetti';
 import { Pick } from './Domino';
+import { Star } from './Guide';
 import { Sheet, useActor } from './Sheet';
 import { Tip } from './Tip';
 import { Cmd } from './Window';
@@ -27,6 +29,7 @@ export function AirportSheet({ sq }: Of<'airport'>) {
   const me = useActor();
   const place = usePlace();
   const dest = useGameStore((s) => s.destination);
+  const best = useAdvice().square;
   if (!me) return null;
   const now = dest ? graphDistance(me.position, dest) : 0;
   const goal = dest ? CITY_BY_ID[dest]?.name : '';
@@ -55,7 +58,8 @@ export function AirportSheet({ sq }: Of<'airport'>) {
       {sq.flights.map((f, i) => (
         <Cmd
           key={f.to}
-          first={i === 0}
+          first={best == null && i === 0}
+          star={best === i}
           icon="charter"
           label={f.name}
           off={me.cash < f.fare}
@@ -77,12 +81,18 @@ export function AirportSheet({ sq }: Of<'airport'>) {
           onSelect={() => choose(i)}
         />
       ))}
-      <Cmd icon="train" label="乗らない" onSelect={() => choose(-1)} />
+      <Cmd
+        icon="train"
+        label="乗らない"
+        star={best === -1}
+        onSelect={() => choose(-1)}
+      />
     </Sheet>
   );
 }
 
 export function SpaSheet({ sq }: Of<'spa'>) {
+  const best = useAdvice().square;
   const me = useActor();
   const place = usePlace();
   if (!me) return null;
@@ -100,7 +110,8 @@ export function SpaSheet({ sq }: Of<'spa'>) {
     >
       <div className="flex gap-2">
         <Pick
-          first
+          first={!best}
+          star={best === 0}
           plus
           title="ゆっくりつかる"
           amount={`＋${formatMan(sq.amount)}`}
@@ -108,7 +119,7 @@ export function SpaSheet({ sq }: Of<'spa'>) {
         >
           {sq.akajin
             ? `${sq.akajin}がのぼせて消える！`
-            : '湯上がりの商談でもうける'}
+            : 'さっぱりして、お仕事もうまくいく'}
         </Pick>
         <Pick
           title={
@@ -118,6 +129,7 @@ export function SpaSheet({ sq }: Of<'spa'>) {
             </>
           }
           off={full}
+          star={best === 1}
           onSelect={() => choose(1)}
         >
           {full
@@ -130,6 +142,7 @@ export function SpaSheet({ sq }: Of<'spa'>) {
 }
 
 export function ShopSheet({ sq }: Of<'shop'>) {
+  const best = useAdvice().square;
   const me = useActor();
   const place = usePlace();
   const turn = useGameStore((s) => s.turn);
@@ -158,11 +171,16 @@ export function ShopSheet({ sq }: Of<'shop'>) {
             <button
               key={w.id}
               type="button"
-              data-first={i === 0 || undefined}
+              data-first={i === (best ?? 0) || undefined}
               aria-disabled={off}
               onClick={() => !off && choose(i)}
-              className={`rounded-2xl p-1.5 text-center outline-none transition focus:-translate-y-1 focus:bg-gold ${off ? 'opacity-50' : ''}`}
+              className={`relative rounded-2xl p-1.5 text-center outline-none transition focus:-translate-y-1 focus:bg-gold ${off ? 'opacity-50' : ''}`}
             >
+              {i === best && (
+                <span className="absolute -top-1.5 left-1/2 z-10 -translate-x-1/2">
+                  <Star />
+                </span>
+              )}
               <span className="block h-[168px]">
                 <HandCardFace id={w.id} />
               </span>
@@ -200,11 +218,11 @@ export function ShopSheet({ sq }: Of<'shop'>) {
       </div>
       <button
         type="button"
-        data-first={sq.stock.length === 0 || undefined}
+        data-first={sq.stock.length === 0 || best === -1 || undefined}
         className="btn btn-gold mt-3 w-full"
         onClick={() => choose(-1)}
       >
-        店を出る
+        店を出る {best === -1 && <Star />}
       </button>
     </Sheet>
   );
@@ -215,6 +233,7 @@ const BALL = ['#ffc62b', '#d3222f', '#1d6fe0', '#2e9e4f', '#ffffff'];
 export function LotterySheet({ sq }: Of<'lottery'>) {
   const me = useActor();
   const place = usePlace();
+  const best = useAdvice().square;
   if (!me) return null;
   const { prize } = sq;
   const title = (
@@ -266,7 +285,8 @@ export function LotterySheet({ sq }: Of<'lottery'>) {
       <Tip id="lottery">3回ひくと、一番いい賞がもらえます。</Tip>
       <div className="flex gap-2">
         <Pick
-          first
+          first={!best}
+          star={best === 0}
           title="1回ひく"
           amount="無料"
           plus
@@ -276,6 +296,7 @@ export function LotterySheet({ sq }: Of<'lottery'>) {
         </Pick>
         <Pick
           title="3回ひく"
+          star={best === 1}
           amount={formatMan(sq.price)}
           off={me.cash < sq.price}
           onSelect={() => choose(1)}

@@ -7,8 +7,11 @@ import {
   type HandCardId,
 } from '@/game/handCards';
 import { strikeWith } from '@/game/duel';
+import { useAdvice } from '@/hooks/useAdvice';
+import { useLesson } from '@/hooks/useLesson';
 import { sfx } from '@/audio/sfx';
 import { Face, Icon } from './Art';
+import { Star } from './Guide';
 import { Backdrop, Win, Z } from './Window';
 
 /** カードの絵柄。 */
@@ -60,6 +63,8 @@ export function CardsPanel({ onClose }: { onClose: () => void }) {
   const phase = useGameStore((s) => s.phase);
   const [pick, setPick] = useState<number | null>(null);
   const [fail, setFail] = useState('');
+  const best = useAdvice().card;
+  const lesson = useLesson() != null;
 
   const use = (i: number, arg?: number) => {
     if (useGameStore.getState().useCard(i, arg)) {
@@ -84,33 +89,43 @@ export function CardsPanel({ onClose }: { onClose: () => void }) {
                 : `${HAND_CARDS[picked].name}：だれに使う？`}
           </span>
         }
-        onCancel={() => {
-          setFail('');
-          if (pick == null) onClose();
-          else setPick(null);
-        }}
+        onCancel={
+          lesson
+            ? undefined
+            : () => {
+                setFail('');
+                if (pick == null) onClose();
+                else setPick(null);
+              }
+        }
       >
         {pick == null && (
           <div className="grid grid-cols-2 gap-2 p-1 sm:grid-cols-4">
             {me.cards.map((id, i) => {
               const { group } = HAND_CARDS[id];
-              const off = !can || group === 'guard';
+              const off =
+                !can || group === 'guard' || (lesson && i !== best?.index);
               return (
                 <button
                   key={`${id}-${i}`}
                   type="button"
-                  data-first={i === 0 || undefined}
+                  data-first={i === (best?.index ?? 0) || undefined}
                   aria-disabled={off}
                   onClick={() => {
                     setFail('');
-                    if (!can) return;
+                    if (!can || (lesson && off)) return;
                     if (group === 'guard')
                       setFail('持っているだけで、攻撃を自動でふせぎます');
                     else if (id === 'exact' || TARGET_CARDS.has(id)) setPick(i);
                     else use(i);
                   }}
-                  className="relative rounded-2xl p-1 outline-none transition focus:-translate-y-1 focus:bg-gold"
+                  className={`relative rounded-2xl p-1 outline-none transition focus:-translate-y-1 focus:bg-gold ${lesson && off ? 'opacity-40' : ''}`}
                 >
+                  {i === best?.index && (
+                    <span className="absolute -top-1 left-1/2 z-10 -translate-x-1/2">
+                      <Star />
+                    </span>
+                  )}
                   <HandCardFace id={id} />
                   <span
                     className="absolute left-2.5 top-9 rounded-full px-1.5 text-[10px] text-white"
@@ -129,9 +144,9 @@ export function CardsPanel({ onClose }: { onClose: () => void }) {
               <button
                 key={n}
                 type="button"
-                data-first={n === 1 || undefined}
+                data-first={n === (best?.arg ?? 1) || undefined}
                 onClick={() => use(pick!, n)}
-                className="btn h-16 font-display text-3xl"
+                className={`btn h-16 font-display text-3xl ${n === best?.arg ? 'btn-gold' : ''}`}
               >
                 {n}
               </button>
@@ -139,7 +154,11 @@ export function CardsPanel({ onClose }: { onClose: () => void }) {
           </div>
         )}
         {picked != null && picked !== 'exact' && (
-          <Targets card={picked} onPick={(seat) => use(pick!, seat)} />
+          <Targets
+            card={picked}
+            best={pick === best?.index ? best?.arg : undefined}
+            onPick={(seat) => use(pick!, seat)}
+          />
         )}
         <p
           className={`mt-2 text-center text-sm ${fail ? 'text-minus' : 'text-ink-soft'}`}
@@ -159,9 +178,12 @@ export function CardsPanel({ onClose }: { onClose: () => void }) {
 /** 相手選び。使ったらどうなるかを、選ぶ前に見せる。 */
 function Targets({
   card,
+  best,
   onPick,
 }: {
   card: HandCardId;
+  /** おすすめの相手の席。 */
+  best?: number;
   onPick: (seat: number) => void;
 }) {
   const st = useGameStore();
@@ -181,7 +203,7 @@ function Targets({
             <button
               key={p.id}
               type="button"
-              data-first={i === 0 || undefined}
+              data-first={(best == null ? i === 0 : seat === best) || undefined}
               aria-disabled={!hit}
               onClick={() => hit && onPick(seat)}
               className={`cmd bg-white ${hit ? '' : 'cmd-off'}`}
@@ -189,7 +211,9 @@ function Targets({
               <Face seat={seat} color={p.color} className="h-12 w-12" />
               <span className="min-w-0 flex-1 text-left">
                 <span className="flex items-baseline justify-between gap-2">
-                  <b>{p.name}</b>
+                  <b>
+                    {p.name} {seat === best && <Star />}
+                  </b>
                   <span className="text-xs text-ink-soft">
                     総資産 {formatMan(st.totalAssets(p.id))} ／ カード
                     {p.cards.length}枚
@@ -213,12 +237,12 @@ function Targets({
 
 /** 使えなかった理由。 */
 const WHY: Partial<Record<HandCardId, string>> = {
-  factoring: '売掛金がないので使えません',
-  reschedule: '買掛金がないので使えません',
+  factoring: 'あとでもらうお金がないので使えません',
+  reschedule: 'あとで払うお金がないので使えません',
   talisman: 'アカジンがついていないので使えません',
   charter: '今は飛べる場所がありません',
   insurance: 'もう保険に入っています',
-  booster: 'もう倍増伝票を使っています',
+  booster: 'もう2倍カードを使っています',
   gather: '呼びよせられる相手がいません',
-  cancel: '帳消しにする買掛金がありません',
+  cancel: '帳消しにするあとで払うお金がありません',
 };

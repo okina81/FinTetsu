@@ -70,7 +70,7 @@ export const FORMS: Record<
   chain: {
     name: 'レンサジン',
     title: '道づれの鎖',
-    hint: '取引線を伝って、相手の会社からもお金をうばう',
+    hint: '線を伝って、相手の会社からもお金をうばう',
     color: '#2b8f9c',
     weight: 18,
     stay: 3,
@@ -147,11 +147,11 @@ export type Mischief = {
   text: string;
   /** 現金の増減（0 = なし）。 */
   cash: number;
-  /** 増えた借入。 */
+  /** 増えた借金。 */
   debt: number;
   /** 捨てられた手札の位置（なければ null）。 */
   dropCard: number | null;
-  /** 勝手に売られた拠点（なければ null）。 */
+  /** 勝手に売られた店（なければ null）。 */
   soldCity: string | null;
   /** 道づれになった会社と、うばわれた額（正の値）。 */
   hits: { id: string; amount: number }[];
@@ -186,7 +186,7 @@ export type MischiefContext = {
   handSize: number;
   /** あといくら借りられるか。 */
   borrowRoom: number;
-  /** 売られうる拠点（安い順）と、その叩き売り価格。 */
+  /** 売られうる店（安い順）と、その叩き売り価格。 */
   cheapest: { cityId: string; name: string; price: number } | null;
   /** 線で直接つながっている、ほかの会社。 */
   partners: { id: string; name: string; cash: number }[];
@@ -206,9 +206,9 @@ function pickMorph(ctx: MischiefContext, r: number): Morph {
 }
 
 /**
- * 今月の悪さを決める純粋関数。現金は手持ちの範囲でしか減らさず、借入も
+ * 今月の悪さを決める純粋関数。現金は手持ちの範囲でしか減らさず、借金も
  * 借りられる範囲でしか増やさない（アカジンだけで即倒産はしない。
- * 締め日や決算が苦しくなるのが怖さの中身）。
+ * 集金日や決算が苦しくなるのが怖さの中身）。
  */
 export function rollMischief(
   a: Akajin,
@@ -263,7 +263,7 @@ export function rollMischief(
         ...base,
         act: 'debt',
         debt,
-        text: `「リボなら毎月ラクラク〜」借金の玉をころがした（借入 +${formatMan(debt)}）`,
+        text: `「リボなら毎月ラクラク〜」借金の玉をころがした（借金 +${formatMan(debt)}）`,
       };
     }
     case 'chain': {
@@ -278,7 +278,7 @@ export function rollMischief(
         cash: -mine,
         hits,
         text: hits.length
-          ? `「みんなで落ちればこわくない！」取引先も道づれに（それぞれ −${formatMan(mine)}まで）`
+          ? `「みんなで落ちればこわくない！」線でつながった会社も道づれに（それぞれ −${formatMan(mine)}まで）`
           : `「ひとりはさみしいよ〜」と鎖をふりまわした（−${formatMan(mine)}）`,
       };
     }

@@ -44,7 +44,7 @@ function landOn(kind: SquareKind): string {
 }
 
 describe('カードの攻防', () => {
-  it('請求書は、相手の次の締め日の支払いになる', () => {
+  it('請求書は、相手の次の集金日の支払いになる', () => {
     give('p1', 'claim');
     s().useCard(0, 1);
     expect(s().credits).toEqual([

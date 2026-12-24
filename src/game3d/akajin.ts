@@ -482,7 +482,7 @@ export class AkajinShow {
       );
       this.shred(this.ball.position, ['#ffffff', '#ffd9e4', '#e8402f'], 34);
       this.onText(
-        `借入 +${Math.round(m.debt / 10_000)}万円`,
+        `借金 +${Math.round(m.debt / 10_000)}万円`,
         false,
         train.head.x,
         train.head.y,

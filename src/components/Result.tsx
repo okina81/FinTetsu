@@ -112,12 +112,12 @@ export function Result({ onReplaySetup }: { onReplaySetup: () => void }) {
                 {p.name}
               </span>
               <span className="hidden text-xs text-ink-soft sm:inline">
-                拠点{' '}
+                店{' '}
                 {
                   Object.values(st.branches).filter((b) => b.ownerId === p.id)
                     .length
                 }
-                ／格付 {st.capital(p.id).rating}
+                ／信用 {st.capital(p.id).rating}
               </span>
               <span className="font-display tabular-nums">
                 {p.bankrupt ? '脱落' : formatMan(st.totalAssets(p.id))}
@@ -139,7 +139,7 @@ export function Result({ onReplaySetup }: { onReplaySetup: () => void }) {
   );
 }
 
-/** 締め日ごとの成績と、結果を人に見せるためのボタン。 */
+/** 集金日ごとの成績と、結果を人に見せるためのボタン。 */
 function Share({ info }: { info: ShareInfo }) {
   const [note, setNote] = useState('');
   const text = shareText(info);
@@ -167,7 +167,7 @@ function Share({ info }: { info: ShareInfo }) {
   };
   return (
     <div className="mt-2 rounded-xl bg-white p-2 text-center text-sm">
-      <p className="text-xs text-ink-soft">締め日ごとの成績</p>
+      <p className="text-xs text-ink-soft">集金日ごとの成績</p>
       <p className="break-all text-xl leading-snug">
         {info.log.map((d) => markOf(d, info.selfId)).join('')}
       </p>

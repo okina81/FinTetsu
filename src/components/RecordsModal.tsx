@@ -16,7 +16,7 @@ export function RecordsModal({ onClose }: { onClose: () => void }) {
       `やさしい${w.easy} / ふつう${w.normal} / むずかしい${w.hard}`,
     ],
     ['最高の総資産', formatMan(r.maxAssets)],
-    ['最多の拠点数', `${r.maxBranches}か所`],
+    ['最多の店数', `${r.maxBranches}か所`],
     ['倒産した回数', `${r.bankruptCount}回`],
     ['1億円以上で勝利', `${r.richWinCount}回`],
     ['きょうの決戦', `${Object.keys(r.daily).length}日 挑戦`],

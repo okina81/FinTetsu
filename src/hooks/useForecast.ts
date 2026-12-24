@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import type { ClosingReport } from '@/game/domino';
 
-/** 「いまのまま次の締め日が来たら」の見通し。盤面が変わったときだけ計算し直す。 */
+/** 「いまのまま次の集金日が来たら」の見通し。盤面が変わったときだけ計算し直す。 */
 export function useForecast(): ClosingReport {
   const turn = useGameStore((s) => s.turn);
   const players = useGameStore((s) => s.players);

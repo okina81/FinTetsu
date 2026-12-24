@@ -10,7 +10,7 @@ const entry = (income: number, paid: number, failed: string[] = []) => ({
 });
 
 describe('結果カード', () => {
-  it('締め日の成績を 1 文字で表す', () => {
+  it('集金日の成績を 1 文字で表す', () => {
     expect(markOf(entry(900, 100), 'p1')).toBe('👑');
     expect(markOf(entry(300, 100), 'p1')).toBe('🟩');
     expect(markOf(entry(100, 300), 'p1')).toBe('🟥');

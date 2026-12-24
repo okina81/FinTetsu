@@ -1,6 +1,6 @@
 import type { CityType } from './types';
 
-/** 社長の会社カラー（P1〜P4）。3D の列車・拠点と UI の両方で使う。 */
+/** 社長の会社カラー（P1〜P4）。3D の列車・店と UI の両方で使う。 */
 export const PLAYER_COLORS = [
   '#2f86f6', // 青
   '#f0476a', // 赤
@@ -17,6 +17,6 @@ export const CITY_TYPE_CSS: Record<CityType, string> = {
 
 export const CITY_TYPE_LABEL: Record<CityType, string> = {
   urban: '都市',
-  agriculture: '農業地域',
-  rural: '過疎地域',
+  agriculture: '農業の街',
+  rural: '小さな町',
 };

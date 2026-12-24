@@ -7,6 +7,9 @@ import {
 } from '@/store/gameStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useViewStore, type Flow } from '@/store/viewStore';
+import { useAdvice } from '@/hooks/useAdvice';
+import { useLesson } from '@/hooks/useLesson';
+import { useAutoNext } from '@/hooks/useAutoNext';
 import { useCountUp } from '@/hooks/useCountUp';
 import { monthOf, nextClosing } from '@/game/calendar';
 import {
@@ -24,6 +27,7 @@ import { sfx } from '@/audio/sfx';
 import { useInputLayer } from '@/input/input';
 import { Boss, Face, Icon } from './Art';
 import { Key, PayWhen } from './Glyphs';
+import { Star } from './Guide';
 import { Sheet, useActor } from './Sheet';
 import { Tip } from './Tip';
 import { Win, Z } from './Window';
@@ -43,6 +47,7 @@ export function Pick({
   children,
   off = false,
   first = false,
+  star = false,
   onSelect,
 }: {
   title: ReactNode;
@@ -51,16 +56,19 @@ export function Pick({
   children?: ReactNode;
   off?: boolean;
   first?: boolean;
+  /** おすすめの印。はじめのカーソルもここに置く。 */
+  star?: boolean;
   onSelect: () => void;
 }) {
   return (
     <button
       type="button"
-      data-first={first || undefined}
+      data-first={first || star || undefined}
       aria-disabled={off}
       onClick={() => !off && onSelect()}
       className="btn flex min-h-24 flex-1 flex-col gap-0.5 px-2 py-2 text-base"
     >
+      {star && <Star />}
       <span>{title}</span>
       {amount != null && (
         <span
@@ -74,7 +82,7 @@ export function Pick({
   );
 }
 
-/** その選択をしたら、次の締め日に足りるか。 */
+/** その選択をしたら、次の集金日に足りるか。 */
 export function Outlook({ patch }: { patch: Partial<GameStore> }) {
   const s = useGameStore.getState();
   const me = s.players[s.currentPlayerIndex];
@@ -84,14 +92,14 @@ export function Outlook({ patch }: { patch: Partial<GameStore> }) {
   if (!a) return null;
   return a.failed ? (
     <b
-      aria-label={`締め日に${formatMan(a.short)}足りない`}
+      aria-label={`集金日に${formatMan(a.short)}足りない`}
       className="rounded-full bg-minus px-2 py-0.5 text-sm text-white"
     >
       ⚠ −{formatMan(a.short)}
     </b>
   ) : (
     <b
-      aria-label="締め日の支払いは足りる"
+      aria-label="集金日の支払いは足りる"
       className="rounded-full bg-good px-2.5 py-0.5 text-sm text-white"
     >
       ✓
@@ -99,7 +107,7 @@ export function Outlook({ patch }: { patch: Partial<GameStore> }) {
   );
 }
 
-/** 他社の駅：いま現金で払うか、掛けにして締め日に払うか。 */
+/** 他社の駅：お代を払う。足りなければ、集金日にあとで払う。 */
 export function PayOverlay() {
   const bill = useGameStore((s) => s.bill);
   const st = useGameStore.getState();
@@ -110,7 +118,6 @@ export function PayOverlay() {
   const poor = me.cash < bill.cash;
   return (
     <Sheet low tone="red" title={`${cityName(bill.cityId)}駅でお買い物`}>
-      <Tip id="pay">掛けなら、いまは0円。でも締め日に払えないと倒産！</Tip>
       <p className="mb-2 flex items-center justify-center gap-2 text-sm">
         <Face
           seat={seatIn(st.players, bill.ownerId)}
@@ -118,24 +125,20 @@ export function PayOverlay() {
           color={owner?.color}
           className="h-9 w-9"
         />
-        <span style={{ color: owner?.color }}>{owner?.name}</span>
+        <span>
+          <span style={{ color: owner?.color }}>{owner?.name}</span>
+          の店だ。お代を払おう
+        </span>
       </p>
       <div className="flex gap-2">
-        <Pick
-          first={!poor}
-          title={
-            <>
-              現金
-              <PayWhen left={left} at="now" />
-            </>
-          }
-          amount={formatMan(bill.cash)}
-          off={poor}
-          onSelect={() => st.payBill('cash')}
-        >
-          {poor ? (
-            'お金が足りません'
-          ) : (
+        {/* 払えるなら払う。足りないときだけ、あとで払う */}
+        {!poor && (
+          <Pick
+            first={!poor}
+            title="払う"
+            amount={formatMan(bill.cash)}
+            onSelect={() => st.payBill('cash')}
+          >
             <Outlook
               patch={{
                 players: st.players.map((p) =>
@@ -143,40 +146,42 @@ export function PayOverlay() {
                 ),
               }}
             />
-          )}
-        </Pick>
-        <Pick
-          first={poor}
-          title={
-            <>
-              掛け
-              <PayWhen left={left} at="closing" />
-            </>
-          }
-          amount={formatMan(bill.credit)}
-          onSelect={() => st.payBill('credit')}
-        >
-          <Outlook
-            patch={{
-              credits: [
-                ...st.credits,
-                {
-                  id: 'C0',
-                  supplierId: bill.ownerId,
-                  buyerId: me.id,
-                  amount: bill.credit,
-                  dueTurn: nextClosing(st.turn),
-                },
-              ],
-            }}
-          />
-        </Pick>
+          </Pick>
+        )}
+        {poor && (
+          <Pick
+            first={poor}
+            title={
+              <>
+                あとで払う
+                <PayWhen left={left} at="closing" />
+              </>
+            }
+            amount={formatMan(bill.credit)}
+            onSelect={() => st.payBill('credit')}
+          >
+            <Outlook
+              patch={{
+                credits: [
+                  ...st.credits,
+                  {
+                    id: 'C0',
+                    supplierId: bill.ownerId,
+                    buyerId: me.id,
+                    amount: bill.credit,
+                    dueTurn: nextClosing(st.turn),
+                  },
+                ],
+              }}
+            />
+          </Pick>
+        )}
       </div>
     </Sheet>
   );
 }
 
-/** 赤マス：いま払うか、手形にするか。 */
+/** 赤マス：お金を払う。足りなければ、集金日にあとで払う。 */
 export function MinusPicks({ amount, bill }: { amount: number; bill: number }) {
   const st = useGameStore.getState();
   const me = useActor();
@@ -185,23 +190,14 @@ export function MinusPicks({ amount, bill }: { amount: number; bill: number }) {
   const left = nextClosing(st.turn) - st.turn;
   return (
     <div className="flex gap-2">
-      <Pick
-        first
-        title={
-          <>
-            現金
-            <PayWhen left={left} at="now" />
-          </>
-        }
-        amount={formatMan(amount)}
-        onSelect={() => st.chooseSquare(0)}
-      >
-        {short > 0 ? (
-          <span className="inline-flex items-center gap-1 text-minus">
-            <Icon name="bank" className="-my-1 h-7 w-7" />
-            借入 {formatMan(short)}
-          </span>
-        ) : (
+      {/* 払えるなら払う。足りないときだけ、あとで払う */}
+      {short <= 0 && (
+        <Pick
+          first
+          title="払う"
+          amount={formatMan(amount)}
+          onSelect={() => st.chooseSquare(0)}
+        >
           <Outlook
             patch={{
               players: st.players.map((p) =>
@@ -209,42 +205,47 @@ export function MinusPicks({ amount, bill }: { amount: number; bill: number }) {
               ),
             }}
           />
-        )}
-      </Pick>
-      <Pick
-        title={
-          <>
-            手形
-            <PayWhen left={left} at="closing" />
-          </>
-        }
-        amount={formatMan(bill)}
-        onSelect={() => st.chooseSquare(1)}
-      >
-        <Outlook
-          patch={{
-            credits: [
-              ...st.credits,
-              {
-                id: 'C0',
-                supplierId: WHOLESALER,
-                buyerId: me.id,
-                amount: bill,
-                dueTurn: nextClosing(st.turn),
-              },
-            ],
-          }}
-        />
-      </Pick>
+        </Pick>
+      )}
+      {short > 0 && (
+        <Pick
+          first
+          title={
+            <>
+              あとで払う
+              <PayWhen left={left} at="closing" />
+            </>
+          }
+          amount={formatMan(bill)}
+          onSelect={() => st.chooseSquare(1)}
+        >
+          <Outlook
+            patch={{
+              credits: [
+                ...st.credits,
+                {
+                  id: 'C0',
+                  supplierId: WHOLESALER,
+                  buyerId: me.id,
+                  amount: bill,
+                  dueTurn: nextClosing(st.turn),
+                },
+              ],
+            }}
+          />
+        </Pick>
+      )}
     </div>
   );
 }
 
-/** 取引線の相手選び。候補ごとに、掛けと現金の見込みを並べる。 */
+/** 線の相手選び。候補ごとに、入るお金の見込みを並べる。 */
 export function LinkOverlay() {
   const link = useGameStore((s) => s.link);
   const st = useGameStore.getState();
   const setPreview = useViewStore((s) => s.setLinkPreview);
+  const best = useAdvice().link;
+  const lesson = useLesson() != null;
   useEffect(() => () => setPreview(null), [setPreview]);
   if (!link) return null;
   return (
@@ -257,11 +258,11 @@ export function LinkOverlay() {
           どの店とつなぐ？
         </>
       }
-      onCancel={() => st.chooseLink(null)}
+      onCancel={lesson ? undefined : () => st.chooseLink(null)}
     >
-      <Tip id="link">金の線が掛け、青い点線が現金です。</Tip>
       <ul className="flex flex-col gap-1.5">
         {link.options.map((o, i) => {
+          if (lesson && i !== best) return null;
           const partner = st.players.find((p) => p.id === o.partnerId);
           const show = (credit: boolean) => ({
             onFocus: () => setPreview({ a: o.a, b: o.b, credit }),
@@ -281,53 +282,47 @@ export function LinkOverlay() {
                       <span style={{ color: partner.color }}>
                         {partner.name}
                       </span>
-                      ・格付け{o.rating}
                     </>
                   ) : (
-                    '自分の店どうし（安全）'
+                    '自分の店どうし'
                   )}
                   {o.mixed && <b className="ml-1 text-good">産地直送＋40%</b>}
                 </span>
               </span>
+              {i === best && <Star />}
               <button
                 type="button"
-                data-first={i === 0 || undefined}
-                {...show(true)}
-                onClick={() => st.chooseLink(i, true)}
-                className="btn btn-gold flex-[3] flex-col gap-0 px-2 py-1 sm:flex-none sm:px-3"
-              >
-                <span>
-                  掛け <b className="text-plus">+{formatMan(o.creditGain)}</b>
-                </span>
-                <span className="text-[11px] text-ink-soft">
-                  先払い{formatMan(o.prepay)}
-                  {o.risk > 0 && `／倒産で −${formatMan(o.risk)}`}
-                </span>
-              </button>
-              <button
-                type="button"
+                data-first={i === (best ?? 0) || undefined}
                 {...show(false)}
                 onClick={() => st.chooseLink(i, false)}
-                className="btn flex-[2] flex-col gap-0 px-2 py-1 sm:flex-none sm:px-3"
+                className={`btn flex-[2] flex-col gap-0 px-2 py-1 sm:flex-none sm:px-3 ${i === best ? 'btn-gold' : ''}`}
               >
                 <span>
-                  現金 <b className="text-plus">+{formatMan(o.cashGain)}</b>
+                  つなぐ <b className="text-plus">+{formatMan(o.cashGain)}</b>
                 </span>
-                <span className="text-[11px] text-ink-soft">損はしない</span>
+                <span className="text-[11px] text-ink-soft">
+                  3か月ごとに入る
+                </span>
               </button>
             </li>
           );
         })}
       </ul>
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-xs text-ink-soft">金額は、締め日ごとの見込み</p>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => st.chooseLink(null)}
-        >
-          {st.link?.square ? 'もどる' : 'やめておく'}
-        </button>
+        <p className="text-xs text-ink-soft">
+          {lesson
+            ? 'いちばんお金がふえる相手だから、おすすめ！'
+            : '金額は、集金日ごとに入るお金のめやす'}
+        </p>
+        {!lesson && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => st.chooseLink(null)}
+          >
+            {st.link?.square ? 'もどる' : 'やめておく'}
+          </button>
+        )}
       </div>
     </Sheet>
   );
@@ -336,14 +331,15 @@ export function LinkOverlay() {
 /** 取引先が倒れそう：助ける / 線を切る / 様子を見る。 */
 export function SosOverlay() {
   const sos = useGameStore((s) => s.sos);
+  const best = useAdvice().sos;
   const st = useGameStore.getState();
   const me = useActor();
   if (!sos || !me) return null;
   const p = st.players.find((x) => x.id === sos.partnerId);
   const poor = me.cash < sos.need;
   return (
-    <Sheet low wide tone="red" title="取引先からのSOS！">
-      <Tip id="sos">取引先が倒れると、つながった会社も損をします。</Tip>
+    <Sheet low wide tone="red" title="つながった会社からのSOS！">
+      <Tip id="sos">つながった会社が倒産すると、あなたも損をします。</Tip>
       <div className="mb-2 flex items-center gap-3">
         <Boss
           seat={seatIn(st.players, sos.partnerId)}
@@ -361,6 +357,7 @@ export function SosOverlay() {
       <div className="flex flex-col gap-2 sm:flex-row">
         <Pick
           title="助ける"
+          star={best === 'help'}
           amount={`${formatMan(sos.need)}貸す`}
           off={poor}
           onSelect={() => st.answerSos('help')}
@@ -369,11 +366,19 @@ export function SosOverlay() {
             ? 'お金が足りません'
             : `${monthOf(nextClosing(st.turn + 1))}月末に${formatMan(sos.back)}戻る`}
         </Pick>
-        <Pick title="線を切る" onSelect={() => st.answerSos('cut')}>
-          巻きこまれない。でも、入金の倍率は下がる
+        <Pick
+          title="線を切る"
+          star={best === 'cut'}
+          onSelect={() => st.answerSos('cut')}
+        >
+          巻きこまれない。でも、入るお金はへる
         </Pick>
         {/* うっかり決定しても、お金も線も失わない選択肢から始める */}
-        <Pick first title="様子を見る" onSelect={() => st.answerSos('wait')}>
+        <Pick
+          first={!best}
+          title="様子を見る"
+          onSelect={() => st.answerSos('wait')}
+        >
           月末までに、立ち直るかもしれない
         </Pick>
       </div>
@@ -381,7 +386,7 @@ export function SosOverlay() {
   );
 }
 
-// ---------------------------------------------------------------- 締め日
+// ---------------------------------------------------------------- 集金日
 type Step = {
   /** ひとまとまりの場面。クリックで次の場面へ飛ぶ。 */
   scene: number;
@@ -413,7 +418,7 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
     sound: sfx.closing,
     view: (
       <p className="outlined-ink animate-stamp text-center font-display text-5xl text-gold sm:text-7xl">
-        {monthOf(r.turn)}月の締め日！
+        {monthOf(r.turn)}月の集金日！
       </p>
     ),
   });
@@ -555,7 +560,7 @@ function Running({
   );
 }
 
-/** 締め日：倒産 → 入金ドミノ → まとめ。押すと次の場面へ飛ぶ。 */
+/** 集金日：倒産 → 入金ドミノ → まとめ。押すと次の場面へ飛ぶ。 */
 export function ClosingShow() {
   const report = useGameStore((s) => s.closing);
   const setFlow = useViewStore((s) => s.setFlow);
@@ -607,7 +612,7 @@ export function ClosingShow() {
   );
 }
 
-/** 締め日のごほうびのカード。 */
+/** 集金日のごほうびのカード。 */
 function Gift({ playerId }: { playerId: string }) {
   const id = useGameStore((s) => closingGift(s, playerId));
   const card = HAND_CARDS[id];
@@ -615,7 +620,7 @@ function Gift({ playerId }: { playerId: string }) {
     <p className="mt-2 flex items-center gap-2 rounded-xl border-2 border-gold bg-[#fff6d2] px-3 py-1 text-sm">
       <Icon name={id} className="h-10 w-10" />
       <span>
-        締め日のごほうび：<b style={{ color: card.color }}>{card.name}</b>
+        集金日のごほうび：<b style={{ color: card.color }}>{card.name}</b>
         （ほかの社長にも1枚ずつとどきます）
       </span>
     </p>
@@ -626,6 +631,7 @@ function Gift({ playerId }: { playerId: string }) {
 function ClosingSummary({ report }: { report: ClosingReport }) {
   const players = useGameStore((s) => s.players);
   const close = useGameStore((s) => s.closeClosing);
+  useAutoNext(close, 4500);
   const self = players.find((p) => !p.isCpu);
   const lost = report.failures.find((f) => f.playerId === self?.id);
   const rows = [...report.accounts].sort((a, b) => b.income - a.income);
@@ -633,10 +639,12 @@ function ClosingSummary({ report }: { report: ClosingReport }) {
     <Sheet
       wide
       tone={lost ? 'red' : 'gold'}
-      title={`${monthOf(report.turn)}月の締め日の結果`}
+      title={`${monthOf(report.turn)}月の集金日の結果`}
       z={Z.overlay}
     >
-      <Tip id="closing">つながった店が多いほど、入金の倍率が上がります。</Tip>
+      <Tip id="closing">
+        お店が線でたくさんつながるほど、もらえるお金がふえます。
+      </Tip>
       {lost && (
         <div className="mb-2 flex items-center gap-3 rounded-xl bg-[#ffe3e0] p-2 text-sm">
           <Boss seat={0} mood="lose" className="-my-1 h-20 w-16" />

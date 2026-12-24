@@ -15,7 +15,7 @@ import {
   economyMultiplier,
   valuationMultiplier,
 } from '@/game/finance';
-import { REVIVE_CASH, SAAS_FEE } from '@/game/domino';
+import { REVIVE_CASH } from '@/game/domino';
 import { rng } from '@/game/rng';
 import { WHOLESALER } from '@/game/types';
 import { BRANCH_SPECS, branchValue } from '@/game/branchSpec';
@@ -28,7 +28,7 @@ import { CITY_TYPE_INFO } from '@/game/cityType';
 /** osaka は都市タイプ urban（収益倍率）。テストの期待値計算に使う。 */
 const OSAKA_MULT = CITY_TYPE_INFO.urban.revenueMult;
 
-/** 拠点の時価（urban・普通景気）＝簿価 × 評価掛目 70%。 */
+/** 店の時価（urban・普通景気）＝簿価 × 評価掛目 70%。 */
 const marketValue = (level: 1 | 2 | 3 | 4 | 5, economy: 1 | 3 | 5 = 3) =>
   Math.round(branchValue(level) * 0.7 * valuationMultiplier(economy));
 
@@ -60,13 +60,13 @@ function moveAll(): string {
 function settleP1() {
   useGameStore.setState({ phase: 'action', turn: 12, currentPlayerIndex: 3 });
   s().endTurn();
-  expect(s().phase).toBe('closing'); // 3 月は締め日 → 決算の順
+  expect(s().phase).toBe('closing'); // 3 月は集金日 → 決算の順
   s().closeClosing();
   expect(s().phase).toBe('settlement');
   return s().settlement!.rows.find((r) => r.playerId === 'p1')!;
 }
 
-/** 他社拠点への 1 歩到着を直接注入する（経路はマップ依存のため）。 */
+/** 他社店への 1 歩到着を直接注入する（経路はマップ依存のため）。 */
 function injectArrivalAt(dest: string, from = 'osaka'): void {
   useGameStore.setState({
     phase: 'move',
@@ -183,10 +183,7 @@ describe('gameStore — 1マスずつの移動操作', () => {
     expect(s().pendingSteps).toHaveLength(1);
   });
 
-  it('highlightOn / setFastForward はトグルできる', () => {
-    expect(s().highlightOn).toBe(true);
-    s().setHighlightOn(false);
-    expect(s().highlightOn).toBe(false);
+  it('setFastForward はトグルできる', () => {
     expect(s().fastForward).toBe(false);
     s().setFastForward(true);
     expect(s().fastForward).toBe(true);
@@ -239,7 +236,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().phase).toBe('action');
   });
 
-  it('掛けなら、いまは払わず次の締め日が期日の買掛金になる', () => {
+  it('掛けなら、いまは払わず次の集金日が期日のあとで払うお金になる', () => {
     useGameStore.setState({
       turn: 4,
       branches: { tokyo: { ownerId: 'p2', level: 2 } },
@@ -273,7 +270,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().players[0].cash).toBe(100_000);
   });
 
-  it('拠点収益は 3 月の決算でまとめて入る（ふだんの endTurn では入らない）', () => {
+  it('店収益は 3 月の決算でまとめて入る（ふだんの endTurn では入らない）', () => {
     useGameStore.setState({
       phase: 'action',
       branches: { osaka: { ownerId: 'p1', level: 3 } },
@@ -289,16 +286,16 @@ describe('gameStore — 支店経済', () => {
     expect(s().players[0].cash).toBe(before + revenue);
   });
 
-  it('総資産 = 現金 + 拠点時価 + 売掛金 − 買掛金（時価は簿価の70%）', () => {
+  it('総資産 = 現金 + 店時価 + あとでもらうお金 − あとで払うお金（時価は簿価の70%）', () => {
     fresh();
     useGameStore.setState({
       branches: { osaka: { ownerId: 'p1', level: 1 } },
     });
-    // 総資産 = 初期現金 + 拠点時価（Lv1・普通景気）
+    // 総資産 = 初期現金 + 店時価（Lv1・普通景気）
     expect(s().totalAssets('p1')).toBe(START_CASH + marketValue(1));
   });
 
-  it('拠点の時価は景気で変動する（好況で高く・不況で安く）', () => {
+  it('店の時価は景気で変動する（好況で高く・不況で安く）', () => {
     fresh();
     useGameStore.setState({
       branches: { osaka: { ownerId: 'p1', level: 2 } },
@@ -309,7 +306,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().branchMarketValue('osaka')).toBe(marketValue(2, 1));
   });
 
-  it('sellBranch：自社拠点を時価で売却して現金化できる', () => {
+  it('sellBranch：自社店を時価で売却して現金化できる', () => {
     fresh();
     useGameStore.setState({
       phase: 'action',
@@ -321,7 +318,7 @@ describe('gameStore — 支店経済', () => {
     expect(s().players[0].cash).toBe(before + marketValue(2));
   });
 
-  it('sellBranch：他人の拠点は売却できない', () => {
+  it('sellBranch：他人の店は売却できない', () => {
     fresh();
     useGameStore.setState({
       phase: 'action',
@@ -332,7 +329,7 @@ describe('gameStore — 支店経済', () => {
   });
 });
 
-describe('gameStore — 拠点買収（M&A）', () => {
+describe('gameStore — 店買収（M&A）', () => {
   beforeEach(() => fresh());
   afterEach(() => vi.restoreAllMocks());
 
@@ -340,7 +337,7 @@ describe('gameStore — 拠点買収（M&A）', () => {
   const acquireCost = (level: 1 | 2 | 3 | 4 | 5, economy: 1 | 3 | 5 = 3) =>
     Math.round(marketValue(level, economy) * 1.3);
 
-  it('actionAt：他社拠点に立つと canAcquire / acquireCost が入る', () => {
+  it('actionAt：他社店に立つと canAcquire / acquireCost が入る', () => {
     useGameStore.setState({
       phase: 'action',
       branches: { osaka: { ownerId: 'p2', level: 3 } },
@@ -372,7 +369,7 @@ describe('gameStore — 拠点買収（M&A）', () => {
     expect(s().players[1].cash).toBe(sellerBefore + price);
   });
 
-  it('acquireBranch：自分の拠点は買収できない', () => {
+  it('acquireBranch：自分の店は買収できない', () => {
     useGameStore.setState({
       phase: 'action',
       branches: { osaka: { ownerId: 'p1', level: 3 } },
@@ -398,7 +395,7 @@ describe('gameStore — 拠点買収（M&A）', () => {
     expect(s().players[0].cash).toBe(1_000);
   });
 
-  it('acquireBranch：倒産済みプレイヤーの拠点は買収対象にならない（倒産で拠点は失われるため通常は存在しないが、念のためガード）', () => {
+  it('acquireBranch：倒産済みプレイヤーの店は買収対象にならない（倒産で店は失われるため通常は存在しないが、念のためガード）', () => {
     useGameStore.setState({
       phase: 'action',
       branches: { osaka: { ownerId: 'p2', level: 3 } },
@@ -414,7 +411,7 @@ describe('gameStore — 拠点買収（M&A）', () => {
     expect(s().branches.osaka).toEqual({ ownerId: 'p2', level: 3 });
   });
 
-  it('acquireBranch：拠点のない土地では何もしない', () => {
+  it('acquireBranch：店のない土地では何もしない', () => {
     useGameStore.setState({
       phase: 'action',
       branches: {},
@@ -522,34 +519,6 @@ describe('gameStore — 景気・地域育成', () => {
       ) * SETTLEMENT_MONTHS,
     );
   });
-
-  it('developCity：自支店のある都市で費用（拠点収益に連動）を払い段数+1', () => {
-    useGameStore.setState({
-      phase: 'action',
-      branches: { tokyo: { ownerId: 'p1', level: 1 } },
-      players: s().players.map((p) =>
-        p.id === 'p1' ? { ...p, position: 'tokyo' } : p,
-      ),
-    });
-    const before = s().players[0].cash;
-    const cost = s().actionAt('p1').developCost;
-    expect(cost).toBe(Math.round(BRANCH_SPECS[1].revenue * 2.5));
-    s().developCity();
-    expect(s().develop.tokyo).toBe(1);
-    expect(s().players[0].cash).toBe(before - cost);
-  });
-
-  it('developCity：他人/未所有の都市では不可', () => {
-    useGameStore.setState({
-      phase: 'action',
-      branches: { tokyo: { ownerId: 'p2', level: 1 } },
-      players: s().players.map((p) =>
-        p.id === 'p1' ? { ...p, position: 'tokyo' } : p,
-      ),
-    });
-    s().developCity();
-    expect(s().develop.tokyo).toBeUndefined();
-  });
 });
 
 describe('gameStore — イベントカード', () => {
@@ -614,7 +583,7 @@ describe('gameStore — イベントカード', () => {
     expect(s().players[0].cash).toBe(before + 500_000);
   });
 
-  it('applyEventCard：debtRelief カードで買掛金が半減する', () => {
+  it('applyEventCard：debtRelief カードであとで払うお金が半減する', () => {
     useGameStore.setState({
       phase: 'event',
       activeCard: cardOf('reschedule'),
@@ -655,7 +624,7 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
   beforeEach(() => fresh());
   afterEach(() => vi.restoreAllMocks());
 
-  it('買掛金は、期日の締め日に仕入先へ支払われる', () => {
+  it('あとで払うお金は、期日の集金日に仕入先へ支払われる', () => {
     useGameStore.setState({
       phase: 'action',
       turn: 3,
@@ -686,37 +655,32 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
     expect(s().turn).toBe(4);
   });
 
-  it('締め日でない月は、そのまま次の月へ進む', () => {
+  it('集金日でない月は、そのまま次の月へ進む', () => {
     useGameStore.setState({ phase: 'action', turn: 4, currentPlayerIndex: 3 });
     s().endTurn();
     expect(s().turn).toBe(5);
     expect(s().closing).toBeNull();
   });
 
-  it('買掛金は、期日の近い順に先に払える', () => {
+  it('借金は、集金日のあとに余裕があれば自動で返す', () => {
     useGameStore.setState({
       phase: 'action',
-      credits: [
-        {
-          id: 'C1',
-          supplierId: 'p2',
-          buyerId: 'p1',
-          amount: 2_000_000,
-          dueTurn: 6,
-        },
-        {
-          id: 'C2',
-          supplierId: 'p3',
-          buyerId: 'p1',
-          amount: 2_000_000,
-          dueTurn: 3,
-        },
-      ],
+      turn: 3,
+      currentPlayerIndex: 3,
+      players: s().players.map((p, i) => ({
+        ...p,
+        cash: i === 0 ? 20_000_000 : 1_500_000,
+        debt: i < 2 ? 3_000_000 : 0,
+      })),
     });
-    s().prepayCredits();
-    expect(s().players[0].cash).toBe(0);
-    expect(s().players[2].cash).toBe(START_CASH + 2_000_000);
-    expect(s().credits).toMatchObject([{ id: 'C1', amount: 1_000_000 }]);
+    s().endTurn();
+    s().closeClosing();
+    const [p1, p2] = s().players;
+    expect(p1.debt).toBe(0);
+    expect(p1.cash).toBeGreaterThan(16_000_000);
+    // 手元には 100 万円を残し、返せる分だけ返す
+    expect(p2.cash).toBe(1_000_000);
+    expect(p2.debt).toBeGreaterThan(2_500_000);
   });
 
   it('払えない会社が倒産すると、代金をもらえない会社も連鎖して倒れる', () => {
@@ -787,7 +751,7 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
     expect(s().winnerId).toBe('p1');
   });
 
-  it('自己資本比率と格付け：無借金は AAA、過大な買掛金で低格付け', () => {
+  it('自己資本比率と信用：無借金は AAA、過大なあとで払うお金で低信用', () => {
     useGameStore.setState({
       branches: { osaka: { ownerId: 'p1', level: 1 } },
       credits: [],
@@ -795,7 +759,7 @@ describe('gameStore — 取引信用 / 連鎖倒産', () => {
     expect(s().capital('p1').rating).toBe('AAA');
     expect(s().capital('p1').ratio).toBeCloseTo(1, 5);
 
-    // p1 に多額の買掛金を負わせると比率が下がる
+    // p1 に多額のあとで払うお金を負わせると比率が下がる
     useGameStore.setState({
       credits: [
         {
@@ -815,23 +779,7 @@ describe('gameStore — 経営投資（補助金 / SaaS / DX）', () => {
   beforeEach(() => fresh());
   afterEach(() => vi.restoreAllMocks());
 
-  it('investDX：DX レベルが上がり、補助金で投資額の一部が戻る', () => {
-    useGameStore.setState({
-      phase: 'action',
-      players: s().players.map((p) =>
-        p.id === 'p1' ? { ...p, cash: 10_000_000 } : p,
-      ),
-    });
-    const before = s().players[0].cash;
-    const dxCost = s().actionAt('p1').dxCost;
-    s().investDX();
-    expect(s().players[0].dx).toBe(1);
-    const after = s().players[0].cash;
-    expect(after).toBeLessThan(before); // 投資して現金は減る
-    expect(after).toBeGreaterThan(before - dxCost); // 補助金が一部戻る
-  });
-
-  it('DX 化で全拠点の売上が上乗せされる', () => {
+  it('DX 化で全部の店の売上が上乗せされる', () => {
     useGameStore.setState({
       economy: 3,
       branches: { osaka: { ownerId: 'p1', level: 3 } },
@@ -840,14 +788,6 @@ describe('gameStore — 経営投資（補助金 / SaaS / DX）', () => {
     const base =
       Math.round(BRANCH_SPECS[3].revenue * OSAKA_MULT) * SETTLEMENT_MONTHS;
     expect(settleP1().revenue).toBe(Math.round(base * 1.2));
-  });
-
-  it('SaaS：入るときに会費を払い、締め日ごとにもう一度払う', () => {
-    useGameStore.setState({ phase: 'action' });
-    s().toggleSaas();
-    expect(s().players[0].saas).toBe(true);
-    expect(s().players[0].cash).toBe(START_CASH - SAAS_FEE);
-    expect(s().forecast().accounts[0].fixed).toBe(SAAS_FEE);
   });
 
   it('SaaS：売り手が加入中だと取引額が 1.25 倍になる', () => {
@@ -944,7 +884,7 @@ describe('gameStore — マス・カード・アカジン', () => {
     expect(s().currentPlayerIndex).toBe(1);
   });
 
-  it('マイナスマスで現金が足りなければ、不足分は借入になる（即倒産しない）', () => {
+  it('マイナスマスで現金が足りなければ、不足分は借金になる（即倒産しない）', () => {
     useGameStore.setState({
       players: s().players.map((p) => (p.id === 'p1' ? { ...p, cash: 0 } : p)),
     });
@@ -960,7 +900,7 @@ describe('gameStore — マス・カード・アカジン', () => {
     });
   });
 
-  it('マイナスマスを手形にすると、1.5 倍を次の締め日に払う', () => {
+  it('マイナスマスを手形にすると、1.5 倍を次の集金日に払う', () => {
     injectArrivalAt(squareOf('minus'));
     s().commitStep();
     const sq = s().square!;
@@ -1095,7 +1035,7 @@ describe('gameStore — マス・カード・アカジン', () => {
   });
 });
 
-describe('gameStore — 取引線', () => {
+describe('gameStore — 線', () => {
   beforeEach(() => fresh());
 
   const place = () =>
@@ -1151,7 +1091,7 @@ describe('gameStore — 取引線', () => {
     expect(s().lines).toHaveLength(0);
   });
 
-  /** 締め月の自分の番のはじめに、取引先 p2 が払えない状況を作る。 */
+  /** 集金月の自分の番のはじめに、取引先 p2 が払えない状況を作る。 */
   const trouble = () => {
     place();
     useGameStore.setState({
@@ -1176,7 +1116,7 @@ describe('gameStore — 取引線', () => {
     s().loadGame(); // 手番のはじめからやり直す
   };
 
-  it('締め月に取引先が倒れそうなら SOS が届き、助けると倒産を防げる', () => {
+  it('集金月に取引先が倒れそうなら SOS が届き、助けると倒産を防げる', () => {
     trouble();
     expect(s().phase).toBe('sos');
     const { partnerId, need, back } = s().sos!;
@@ -1266,8 +1206,6 @@ describe('gameStore — 抜け道をふさぐ', () => {
       for (let i = 0; i < 3; i++) {
         const before = s().players[0].cash;
         s().buildBranch();
-        s().developCity();
-        s().developCity();
         s().upgradeBranch();
         s().upgradeBranch();
         s().sellBranch(c.id);
@@ -1332,7 +1270,7 @@ describe('gameStore — 抜け道をふさぐ', () => {
     expect(s().players[0].cash).toBe(cash + 1_000_000);
   });
 
-  it('リスケカードは借入をへらさない', () => {
+  it('リスケカードは借金をへらさない', () => {
     useGameStore.setState({
       players: s().players.map((p) =>
         p.id === 'p1' ? { ...p, debt: 10_000_000, cards: ['reschedule'] } : p,

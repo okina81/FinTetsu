@@ -4,7 +4,7 @@ import { create } from 'zustand';
 export type Panel = null | 'cards' | 'company' | 'more' | 'settings' | 'guide';
 
 /**
- * 締め日の演出の進み具合。ClosingShow（React）が書き、3D 盤面が読む。
+ * 集金日の演出の進み具合。ClosingShow（React）が書き、3D 盤面が読む。
  * 線はどれも Line.id で指す。
  */
 export type Flow = {
@@ -25,6 +25,9 @@ export type Flow = {
  *   map    : マップを自由に見る（十字キー / ドラッグ / ホイール）
  */
 type ViewState = {
+  /** おまかせ。turn = この番だけ, on = 止めるまでずっと。 */
+  auto: 'off' | 'turn' | 'on';
+  setAuto: (a: ViewState['auto']) => void;
   mode: 'follow' | 'map';
   setMode: (mode: 'follow' | 'map') => void;
   panel: Panel;
@@ -35,18 +38,28 @@ type ViewState = {
   /** 目的地発表の演出。spin = 抽選中, show = 発表してカメラを飛ばす。 */
   cinema: null | 'spin' | 'show';
   setCinema: (c: null | 'spin' | 'show') => void;
-  /** 締め日の演出中だけ非 null。 */
+  /** 集金日の演出中だけ非 null。 */
   flow: Flow | null;
   setFlow: (f: Flow | null) => void;
   /** 線の相手選びで、カーソルが当たっている候補（3D で仮の線を引く）。 */
   linkPreview: { a: string; b: string; credit: boolean } | null;
   setLinkPreview: (p: ViewState['linkPreview']) => void;
+  /** れんしゅう中に、ちがう操作をした回数。案内の札をゆらす合図。 */
+  nudge: number;
   /** 3D 盤面の読み込み状態。 */
   board: 'loading' | 'ready' | 'error';
   setBoard: (b: 'loading' | 'ready' | 'error') => void;
 };
 
 export const useViewStore = create<ViewState>((set) => ({
+  auto: 'off',
+  // 開いていた画面や、転がしかけのサイコロは片づけてから任せる
+  setAuto: (auto) =>
+    set(
+      auto === 'off'
+        ? { auto }
+        : { auto, panel: null, rolling: false, mode: 'follow' },
+    ),
   mode: 'follow',
   setMode: (mode) => set({ mode }),
   panel: null,
@@ -59,6 +72,7 @@ export const useViewStore = create<ViewState>((set) => ({
   setFlow: (flow) => set({ flow }),
   linkPreview: null,
   setLinkPreview: (linkPreview) => set({ linkPreview }),
+  nudge: 0,
   board: 'loading',
   setBoard: (board) => set({ board }),
 }));

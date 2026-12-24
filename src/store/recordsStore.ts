@@ -35,7 +35,7 @@ export type RecordsData = {
   winsByDifficulty: WinsByDifficulty;
   /** 過去最高の総資産（円）。 */
   maxAssets: number;
-  /** 1ゲームでの最多拠点数。 */
+  /** 1ゲームでの最多店数。 */
   maxBranches: number;
   /** 自分が倒産した通算回数。 */
   bankruptCount: number;

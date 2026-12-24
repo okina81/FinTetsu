@@ -145,7 +145,7 @@ export function MonopolyBanner() {
         className="mt-1 rounded-full px-4 py-0.5 text-lg text-white"
         style={{ backgroundColor: p?.color }}
       >
-        {p?.name}が、駅の物件をぜんぶ手に入れた！
+        {p?.name}が、駅の店をいちばん大きくした！
       </p>
     </div>
   );

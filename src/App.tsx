@@ -35,14 +35,14 @@ import { Key } from '@/components/Glyphs';
 import { DiceOverlay } from '@/components/Dice';
 import { PhaseOverlay, TurnBanner } from '@/components/Overlays';
 import { OutPanel } from '@/components/Domino';
+import { AutoButton, NextStep } from '@/components/Guide';
 import { DuelCutIn, MonopolyBanner } from '@/components/Duel';
 import { BeatCatcher, Digest } from '@/components/Ticker';
-import { Tip } from '@/components/Tip';
 import { CardsPanel } from '@/components/Cards';
 import { CompanyPanel } from '@/components/Company';
-import { BankModal } from '@/components/BankModal';
 import { MoreMenu, SettingsModal } from '@/components/SettingsModal';
 import { HowToPlay } from '@/components/HowToPlay';
+import { Lesson } from '@/components/Lesson';
 import { Title } from '@/components/Title';
 import { Result } from '@/components/Result';
 import { AchievementToast } from '@/components/AchievementToast';
@@ -67,6 +67,7 @@ export default function App() {
   }, [calm, bigText]);
 
   const started = useGameStore((s) => s.started);
+  const lesson = useGameStore((s) => s.started && !!s.config.lesson);
   const panel = useViewStore((s) => s.panel);
   const setPanel = useViewStore((s) => s.setPanel);
   const board = useViewStore((s) => s.board);
@@ -101,9 +102,10 @@ export default function App() {
       )}
       {panel === 'cards' && <CardsPanel onClose={close} />}
       {panel === 'company' && <CompanyPanel onClose={close} />}
-      {panel === 'more' && <MoreMenu onClose={close} />}
+      {panel === 'more' && !lesson && <MoreMenu onClose={close} />}
       {panel === 'settings' && <SettingsModal onClose={close} />}
       {panel === 'guide' && <HowToPlay onClose={close} />}
+      {lesson && <Lesson onPlay={() => setAgain(true)} />}
       <AchievementToast />
     </div>
   );
@@ -112,14 +114,18 @@ export default function App() {
 /** ゲーム中の画面。盤面の上に HUD とフェーズごとの操作を重ねる。 */
 function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
   const phase = useGameStore((s) => s.phase);
-  const human = useGameStore((s) => !s.players[s.currentPlayerIndex]?.isCpu);
+  const auto = useViewStore((s) => s.auto !== 'off');
+  const mine = useGameStore((s) => !s.players[s.currentPlayerIndex]?.isCpu);
+  /** 自分で操作する番か。 */
+  const human = mine && !auto;
   const inspect = useGameStore((s) => s.inspectCityId);
   const inspectCity = useGameStore((s) => s.inspectCity);
   const mode = useViewStore((s) => s.mode);
   const rolling = useViewStore((s) => s.rolling);
   const showing = useViewStore((s) => s.cinema != null);
-  const [bank, setBank] = useState(false);
 
+  /** れんしゅう中は、教えている操作のほかは押せない。 */
+  const lesson = useGameStore((s) => !!s.config.lesson);
   const mapping = mode === 'map';
   const station = human && phase === 'action' && !showing;
   const menu = human && phase === 'roll' && !rolling && !mapping && !showing;
@@ -136,16 +142,15 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
     phase !== 'settlement' &&
     phase !== 'gameover';
 
-  useEffect(() => {
-    if (!station) setBank(false);
-  }, [station]);
-
   return (
     <>
       <BoardInput />
       {rivals && !mapping && <BeatCatcher />}
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col p-2 sm:p-3">
-        <div className="flex items-start justify-between gap-2">
+        <div
+          className="flex items-start justify-between gap-2"
+          {...(lesson ? { inert: '' } : {})}
+        >
           <StatusPlates />
           <PlayerList />
         </div>
@@ -175,12 +180,22 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
               <div className="short:order-last short:min-w-0">
                 {menu && <Digest />}
               </div>
-              {(moving || mapping) && <TouchPad />}
+              {(moving || mapping) && !lesson && <TouchPad />}
               {out && phase !== 'gameover' && phase !== 'closing' && (
                 <OutPanel onSkip={skipToEnd} />
               )}
-              {menu && <RollMenu />}
-              {moving && !mapping && <MoveBar />}
+              {menu && (
+                <div>
+                  <NextStep />
+                  <RollMenu />
+                </div>
+              )}
+              {moving && !mapping && (
+                <div>
+                  <NextStep />
+                  <MoveBar />
+                </div>
+              )}
               {mapping && (
                 <p
                   aria-label="矢印かドラッグで動かす。Enterで駅の情報。Escで列車へ"
@@ -202,7 +217,7 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
               )}
             </div>
             <div className="flex shrink-0 items-end gap-2">
-              {rivals && (
+              {rivals && !mine && (
                 <div className="pointer-events-auto flex items-end gap-2">
                   <button
                     type="button"
@@ -228,7 +243,7 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
               <div className="hidden md:block short:!hidden">
                 <MiniMap />
               </div>
-              {!moving && <MapButtons />}
+              {!moving && !lesson && <MapButtons />}
             </div>
           </div>
           <MessageWindow />
@@ -241,15 +256,13 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
       {station && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0 z-20 flex items-end justify-center p-2 pt-24 sm:p-3 sm:pb-20 short:!p-2">
           <div className="flex max-h-full w-full max-w-[900px] flex-col">
-            <Tip id="station">
-              店を出して線でつなぐと、締め日にお金が入ります。
-            </Tip>
-            <StationMenu onBank={() => setBank(true)} />
+            <NextStep />
+            <StationMenu />
           </div>
         </div>
       )}
-      {station && bank && <BankModal onClose={() => setBank(false)} />}
       <PhaseOverlay />
+      <AutoButton />
       <DuelCutIn />
       <MonopolyBanner />
       <Cinema />

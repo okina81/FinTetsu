@@ -129,7 +129,7 @@ function Scene({ m }: { m: Mischief }) {
               ))}
               {m.debt > 0 && (
                 <span className="font-display text-lg text-minus sm:text-2xl">
-                  借入 +{formatMan(m.debt)}
+                  借金 +{formatMan(m.debt)}
                 </span>
               )}
             </div>

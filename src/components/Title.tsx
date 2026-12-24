@@ -6,6 +6,7 @@ import { today } from '@/game/rng';
 import { storage } from '@/lib/persist';
 import { GameSetup, SETUP_KEY } from './GameSetup';
 import { Boss } from './Art';
+import { AskLesson, shouldAsk, startLesson } from './Lesson';
 import { RecordsModal } from './RecordsModal';
 import { Cmd, Win, Z } from './Window';
 
@@ -17,6 +18,20 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
   const setPanel = useViewStore((s) => s.setPanel);
   const [step, setStep] = useState(initialStep);
   const [records, setRecords] = useState(false);
+  /** チュートリアルをするか聞いている間、やらない場合の行き先を持つ。 */
+  const [ask, setAsk] = useState<{ go: () => void } | null>(null);
+  const first = (go: () => void) => (shouldAsk() ? setAsk({ go }) : go());
+  const daily = () => {
+    if (halfway && loadGame(today())) return;
+    startGame({
+      playerName: storage.getJSON<{ playerName?: string }>(SETUP_KEY)
+        ?.playerName,
+      maxTurn: 12,
+      cpuCount: 3,
+      difficulty: 'normal',
+      daily: today(),
+    });
+  };
   const done = useRecordsStore((s) => s.records.daily[today()]);
   const halfway = useGameStore((s) => s.hasSavedGame)(today());
 
@@ -27,7 +42,7 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
       ) : (
         <>
           {/* 広い画面では、社長たちが両わきに並ぶ */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden justify-between px-4 lg:flex">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden justify-between px-4 xl:flex">
             {[
               [2, 0],
               [1, 3],
@@ -59,7 +74,7 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
               </span>
             </h1>
             <p className="mt-3 rounded-lg bg-white/85 px-3 py-1 text-center text-xs sm:text-sm">
-              店を線でつなげ！ 締め日にお金がドミノのように流れこむ
+              店を線でつなげ！ 集金日にお金がドミノのように流れこむ
             </p>
           </div>
           <Win z={Z.menu} className="w-64 short:max-h-full" bodyClass="p-1.5">
@@ -75,25 +90,15 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
               first={!canResume}
               icon="train"
               label="はじめから"
-              onSelect={() => setStep('setup')}
+              onSelect={() => first(() => setStep('setup'))}
             />
             <Cmd
               icon="goal"
               label="きょうの決戦"
               note={halfway ? 'つづき' : done ? `${done.rank}位` : '1年'}
-              onSelect={() =>
-                (halfway && loadGame(today())) ||
-                startGame({
-                  playerName: storage.getJSON<{ playerName?: string }>(
-                    SETUP_KEY,
-                  )?.playerName,
-                  maxTurn: 12,
-                  cpuCount: 3,
-                  difficulty: 'normal',
-                  daily: today(),
-                })
-              }
+              onSelect={() => first(daily)}
             />
+            <Cmd icon="dice" label="チュートリアル" onSelect={startLesson} />
             <Cmd
               icon="book"
               label="遊び方"
@@ -111,6 +116,15 @@ export function Title({ initialStep }: { initialStep: 'title' | 'setup' }) {
             Esc：もどる（ゲームパッドも使えます）
           </p>
         </>
+      )}
+      {ask && (
+        <AskLesson
+          onClose={() => setAsk(null)}
+          onSkip={() => {
+            setAsk(null);
+            ask.go();
+          }}
+        />
       )}
       {records && <RecordsModal onClose={() => setRecords(false)} />}
     </div>

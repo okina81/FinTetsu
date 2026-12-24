@@ -438,7 +438,7 @@ const synth = {
     hiss({ dur: 1.1, freq: 6000, vol: 0.28, type: 'highpass' });
     tone({ freq: 110, freqEnd: 45, dur: 0.4, type: 'sine', vol: 0.8 });
   },
-  /** 取引線がつながる：ぴん、と張る音。 */
+  /** 線がつながる：ぴん、と張る音。 */
   link() {
     tone({ freq: note(-5), freqEnd: note(7), dur: 0.18, vol: 0.45 });
     tone({ freq: note(12), dur: 0.3, type: 'triangle', vol: 0.5, delay: 0.14 });
@@ -453,7 +453,7 @@ const synth = {
     tone({ freq: note(semi + 12), dur: 0.14, vol: 0.3, delay: 0.02 });
     coin(0.05, 0.16);
   },
-  /** 締め日の鐘。 */
+  /** 集金日の鐘。 */
   closing() {
     for (const [f, vol] of [
       [294, 0.6],
