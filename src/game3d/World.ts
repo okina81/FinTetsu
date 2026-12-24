@@ -7,8 +7,8 @@ import { AkajinShow, idleImp } from './akajin';
 import { Imp } from './imp';
 import { onMapCommand, type MapCommand } from '@/game/mapControl';
 import { stepOrBack } from '@/game/moveInput';
-import { neighborsOf } from '@/game/pathfind';
-import { useGameStore, type GameStore } from '@/store/gameStore';
+import { neighborsOf, shortestDirections, shortestPath } from '@/game/pathfind';
+import { tollOf, useGameStore, type GameStore } from '@/store/gameStore';
 import { monthOf, seasonOf, type Season } from '@/game/calendar';
 import { useSettingsStore, type Quality } from '@/store/settingsStore';
 import { useViewStore, type Flow } from '@/store/viewStore';
@@ -26,6 +26,7 @@ import { DuelShow } from './duel';
 import { Net, SHOP } from './net';
 import { Post } from './post';
 import { env } from './shading';
+import { skipping } from '@/store/narrator';
 import { lineFor, type LineKind } from '@/game/quotes';
 import { formatMan } from '@/game/format';
 import { UNIT, nodeAt, nodeX, nodeZ, hash2 } from './coords';
@@ -34,7 +35,7 @@ const STEP_MS = 260;
 /** おまかせ長押し（早送り）の速度倍率。 */
 const FAST_FORWARD = 2.6;
 /** CPU の移動の速度倍率。ライバルの番を待たせない。 */
-const CPU_SPEED = 1.8;
+const CPU_SPEED = 1.05;
 /** ふだんのカメラの見下ろし角（ラジアン）。 */
 const PITCH = 0.91;
 type Shot = {
@@ -53,7 +54,7 @@ const LEVELS: Record<
   normal: { ratio: 1.5, samples: 2, shadow: 2048, post: true },
   light: { ratio: 1, samples: 0, shadow: 1024, post: false },
 };
-const ZOOM = { min: 11, max: 95, follow: 19, map: 34 };
+const ZOOM = { min: 12, max: 118, follow: 21.5, map: 42 };
 
 const PARTICLE: Record<Season, { color: string; fall: number; size: number }> =
   {
@@ -62,6 +63,9 @@ const PARTICLE: Record<Season, { color: string; fall: number; size: number }> =
     autumn: { color: '#e8772e', fall: 1.1, size: 0.2 },
     winter: { color: '#ffffff', fall: 1.5, size: 0.15 },
   };
+
+/** ライバルの番でも、吹き出しと声を出すせりふ。 */
+const LOUD = new Set<LineKind>(['goal', 'hurt', 'block', 'morph', 'akajin']);
 
 /** せりふの種類ごとの、社長の芝居。 */
 const ACT_FOR: Record<LineKind, [Act, number?]> = {
@@ -135,6 +139,14 @@ export class World {
   private readonly labels: TextSprite[] = [];
   private specialLabels!: THREE.Mesh;
   private stepsLabel!: TextSprite;
+  /** 目的地まで線路の上に並べる、光る道しるべ。 */
+  private guide: THREE.InstancedMesh | null = null;
+  private readonly guideAt: THREE.Matrix4[] = [];
+  /** 目的地が画面の外にあるとき、ふちで方向を指す札。 */
+  private readonly compass = document.createElement('div');
+  private readonly compassAt = new THREE.Vector3();
+  /** 他社の駅に止まったときに払う額の札。 */
+  private readonly tolls = new Map<string, TextSprite>();
   private goal!: THREE.Group;
   private goalBeam!: THREE.Mesh;
   private imp!: Imp;
@@ -276,6 +288,11 @@ export class World {
         if (v.quality !== p.quality) this.setLevel(startLevel(v.quality));
       }),
     );
+    this.compass.className = 'goal-compass';
+    this.compass.style.display = 'none';
+    this.compass.innerHTML =
+      '<i></i><img src="/img/ic_goal.webp" alt="目的地の方向">';
+    this.host.append(this.compass);
     this.bindPointer();
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.host);
@@ -432,7 +449,7 @@ export class World {
       useViewStore.getState().setMode('follow');
     if (s.currentPlayerIndex !== p.currentPlayerIndex) this.peekUntil = 0;
     if (p.started !== s.started) this.distTo = s.started ? ZOOM.follow : 24;
-    if (!first && s.started && p.started) this.react(s, p);
+    if (!first && s.started && p.started && !skipping.on) this.react(s, p);
     for (const q of s.players) this.prevCash.set(q.id, q.cash);
 
     if (s.pendingSteps.length > 0 && s.phase === 'move' && !this.step)
@@ -444,7 +461,7 @@ export class World {
     const d = s.duel;
     if ((d?.id ?? null) === this.duelId) return;
     this.duelId = d?.id ?? null;
-    if (!d || first || !s.started) return;
+    if (!d || first || !s.started || skipping.on) return;
     const actor = (id: string) => {
       const train = this.trains.get(id);
       const was = p.players.find((q) => q.id === id);
@@ -477,7 +494,7 @@ export class World {
     }
     const m = s.mischief;
     const train = m && this.trains.get(m.playerId);
-    if (!m || !train || first || !s.started) return;
+    if (!m || !train || first || !s.started || skipping.on) return;
     const was: AkajinForm = p.akajin ? formOf(p.akajin) : 'normal';
     const hits = m.hits.flatMap((h) => this.trains.get(h.id) ?? []);
     const at = (id: string | null, dx = 0, dz = 0) =>
@@ -800,7 +817,11 @@ export class World {
         );
     }
     const said = lineFor(s, p);
-    if (said) {
+    // ライバルの番は、下の実況とかぶらないよう、大事なせりふだけ
+    const rival = s.players[s.currentPlayerIndex]?.isCpu;
+    if (said && rival && !LOUD.has(said.kind))
+      this.trains.get(said.playerId)?.act(...ACT_FOR[said.kind]);
+    else if (said) {
       this.talk(said.playerId, said.text);
       this.trains.get(said.playerId)?.act(...ACT_FOR[said.kind]);
       sfx.voice(
@@ -909,6 +930,7 @@ export class World {
 
   /** 人間の移動中：進める方向の矢印と、ちょうど止まれるマスの光る輪。 */
   private syncMoveHints(s: GameStore): void {
+    this.guide = null;
     for (const g of [this.highlights, this.arrows]) {
       g.traverse((o) => {
         if (o instanceof THREE.InstancedMesh) o.dispose();
@@ -919,19 +941,35 @@ export class World {
     const moving = s.phase === 'move' && s.stepsRemaining > 0;
     this.stepsLabel.sprite.visible = moving;
     if (moving) this.stepsLabel.set(String(s.stepsRemaining));
+    if (
+      me &&
+      !me.isCpu &&
+      s.destination &&
+      s.pendingSteps.length === 0 &&
+      (moving || s.phase === 'roll')
+    )
+      this.layGuide(s, me.position, moving);
     if (!moving || !me || me.isCpu || s.pendingSteps.length > 0) return;
 
     const from = NODE_BY_ID[me.position];
     const back = s.movePath[s.movePath.length - 2];
+    const best = s.destination
+      ? shortestDirections(me.position, s.destination, back ?? null)
+      : [];
     for (const n of neighborsOf(me.position)) {
       const to = NODE_BY_ID[n];
-      const m = new THREE.Mesh(ARROW_GEO, n === back ? ARROW_BACK : ARROW_FWD);
+      const near = best.includes(n);
+      const m = new THREE.Mesh(
+        ARROW_GEO,
+        near ? ARROW_GOAL : n === back ? ARROW_BACK : ARROW_FWD,
+      );
+      if (near) m.scale.setScalar(1.45);
       const dc = to.col - from.col;
       const dr = to.row - from.row;
       m.position.set(
-        from.col * UNIT + dc * 1.3,
+        (from.col + dc * 0.5) * UNIT,
         0.75,
-        from.row * UNIT + dr * 1.3,
+        (from.row + dr * 0.5) * UNIT,
       );
       m.rotation.y = Math.atan2(-dr, dc);
       m.renderOrder = 15;
@@ -956,6 +994,118 @@ export class World {
     );
     rings.frustumCulled = false;
     this.highlights.add(rings);
+    // 他社の駅には、止まると払う額を出しておく
+    for (const o of opts) {
+      const b = s.branches[o.dest];
+      if (!b || b.ownerId === me.id) continue;
+      const owner = s.players.find((q) => q.id === b.ownerId);
+      const text = `−${formatMan(tollOf(b.level, !!owner?.saas))}`;
+      let l = this.tolls.get(text);
+      if (!l) {
+        l = new TextSprite({
+          px: 44,
+          height: 0.46,
+          color: '#ffffff',
+          plate: '#d3222f',
+        }).set(text);
+        this.tolls.set(text, l);
+      }
+      const tag = l.sprite.clone();
+      tag.position.set(nodeX(o.dest), 0.95, nodeZ(o.dest));
+      tag.renderOrder = 14;
+      this.highlights.add(tag);
+    }
+  }
+
+  /** 目的地までの最短の線路に、山形の道しるべを並べる（マスの記号は隠さない）。 */
+  private layGuide(s: GameStore, from: string, moving: boolean): void {
+    const goal = s.destination!;
+    const back = moving ? (s.movePath[s.movePath.length - 2] ?? null) : null;
+    const seen = new Set<string>();
+    this.guideAt.length = 0;
+    const phases: number[] = [];
+    // 同じ長さの道がいくつかあれば、全部に置く
+    for (const first of shortestDirections(from, goal, back)) {
+      const rest = first === goal ? [goal] : shortestPath(first, goal, from);
+      const path = [from, ...(rest ?? [])];
+      for (let i = moving ? 1 : 0; i < path.length - 1; i++) {
+        const key = `${path[i]}>${path[i + 1]}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const [ax, az] = [nodeX(path[i]), nodeZ(path[i])];
+        const [bx, bz] = [nodeX(path[i + 1]), nodeZ(path[i + 1])];
+        for (const [j, k] of [0.4, 0.6].entries()) {
+          this.guideAt.push(
+            place(
+              ax + (bx - ax) * k,
+              0.3,
+              az + (bz - az) * k,
+              Math.atan2(-(bz - az), bx - ax),
+            ),
+          );
+          phases.push(i * 2 + j);
+        }
+      }
+    }
+    if (this.guideAt.length === 0) return;
+    const m = new THREE.InstancedMesh(
+      CHEVRON_GEO,
+      CHEVRON_MAT,
+      this.guideAt.length,
+    );
+    m.userData.phases = phases;
+    m.frustumCulled = false;
+    this.guide = m;
+    this.highlights.add(m);
+  }
+
+  /** 道しるべを目的地へ向かって順に光らせ、画面の外の目的地をふちで指す。 */
+  private updateGuide(s: GameStore): void {
+    const { guide } = this;
+    if (guide) {
+      const phases = guide.userData.phases as number[];
+      this.guideAt.forEach((m, i) => {
+        const wave = Math.max(0, Math.cos(this.time * 5 - phases[i] * 0.8));
+        guide.setMatrixAt(
+          i,
+          GUIDE_M.copy(m).scale(GUIDE_S.setScalar(1 + wave * wave * 0.55)),
+        );
+      });
+      guide.instanceMatrix.needsUpdate = true;
+    }
+    const el = this.compass;
+    const show =
+      !!guide &&
+      !!s.destination &&
+      !this.show.active &&
+      useViewStore.getState().cinema == null;
+    if (show) {
+      const v = this.compassAt
+        .set(nodeX(s.destination!), 0.3, nodeZ(s.destination!))
+        .applyMatrix4(this.camera.matrixWorldInverse);
+      const ty = Math.tan((this.camera.fov * Math.PI) / 360);
+      const w = Math.max(0.01, Math.abs(v.z));
+      const flip = v.z > 0 ? -1 : 1; // カメラのうしろ
+      const x = (v.x / w / (ty * this.camera.aspect)) * flip;
+      const y = (v.y / w / ty) * flip;
+      if (Math.abs(x) > 0.94 || Math.abs(y) > 0.9 || flip < 0) {
+        // 上は会社の一覧、下は文字の欄をよける
+        const { clientWidth: W, clientHeight: H } = this.host;
+        const k = Math.min(
+          (1 - 110 / W) / Math.abs(x),
+          (y > 0 ? 0.84 : 0.6) / Math.abs(y),
+        );
+        let [px, py] = [x * k, y * k];
+        if (Math.abs(px) > 0.42) py = Math.min(py, 0.28);
+        if (py < -0.2) px = Math.min(px, 0.64); // 右下は全体の地図
+        el.style.transform = `translate(${(0.5 + px / 2) * W}px,${(0.5 - py / 2) * H}px) translate(-50%,-50%)`;
+        (el.firstElementChild as HTMLElement).style.transform =
+          `rotate(${Math.atan2(-y * H, x * W)}rad)`;
+        el.style.display = '';
+        return;
+      }
+    }
+    el.style.display = 'none';
   }
 
   // ============================================================ 移動アニメ
@@ -1469,7 +1619,13 @@ export class World {
     this.goal.scale.setScalar(
       near ? 1 : 1 + (Math.min(this.dist, 95) - 45) / 25,
     );
-    for (const a of this.arrows.children) a.position.y = 0.75 + wave * 0.1;
+    for (const a of this.arrows.children) {
+      a.position.y = 0.75 + wave * 0.1;
+      // 近道の矢印は、進む向きへ押し出すように動く
+      if ((a as THREE.Mesh).material === ARROW_GOAL)
+        a.scale.setScalar(1.45 + wave * 0.14);
+    }
+    this.updateGuide(s);
     RING_MAT.opacity = 0.75 + wave * 0.25;
 
     if (me && this.stepsLabel.sprite.visible)
@@ -1617,6 +1773,8 @@ export class World {
     cancelAnimationFrame(this.raf);
     this.cleanups.forEach((f) => f());
     this.labels.forEach((l) => l.dispose());
+    this.tolls.forEach((l) => l.dispose());
+    this.compass.remove();
     if (this.specialLabels) {
       const m = this.specialLabels.material as THREE.MeshBasicMaterial;
       this.specialLabels.geometry.dispose();
@@ -1689,8 +1847,28 @@ const arrowMat = (color: string) =>
     depthTest: false,
     transparent: true,
   });
-const ARROW_FWD = arrowMat('#ffb300');
+/** 目的地へ最短の方向。 */
+const ARROW_GOAL = arrowMat('#f0251f');
+const ARROW_FWD = arrowMat('#ffffff');
 const ARROW_BACK = arrowMat('#8fa3b8');
+/** 線路に並べる山形（+X 向き）。 */
+const CHEVRON_GEO = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(0.2, 0);
+  s.lineTo(-0.02, 0.27);
+  s.lineTo(-0.2, 0.27);
+  s.lineTo(0.02, 0);
+  s.lineTo(-0.2, -0.27);
+  s.lineTo(-0.02, -0.27);
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, {
+    depth: 0.06,
+    bevelEnabled: false,
+  }).rotateX(-Math.PI / 2);
+})();
+const CHEVRON_MAT = new THREE.MeshBasicMaterial({ color: '#ff3326' });
+const GUIDE_M = new THREE.Matrix4();
+const GUIDE_S = new THREE.Vector3();
 const RING_GEO = new THREE.TorusGeometry(0.78, 0.075, 8, 32).rotateX(
   Math.PI / 2,
 );

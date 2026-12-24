@@ -1,7 +1,7 @@
 import { NODES, NODE_BY_ID } from '@/game/mapData';
 
-/** 1 マスのワールド長。x = 列, z = 行（奥が北 = -z）, y = 高さ。 */
-export const UNIT = 2;
+/** 1 マスのワールド長。台（1.5 ほど）のまわりに、すき間が残る広さ。x = 列, z = 行（奥が北 = -z）, y = 高さ。 */
+export const UNIT = 2.5;
 
 export const nodeX = (id: string): number => NODE_BY_ID[id].col * UNIT;
 export const nodeZ = (id: string): number => NODE_BY_ID[id].row * UNIT;

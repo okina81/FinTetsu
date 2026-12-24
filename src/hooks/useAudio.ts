@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { skipping } from '@/store/narrator';
 import { useGameStore, type GameStore } from '@/store/gameStore';
 import { sfx, unlockAudio } from '@/audio/sfx';
 import { startBgm, stopBgm } from '@/audio/bgm';
@@ -29,6 +30,10 @@ export function useAudio(): void {
     };
 
     const unsub = useGameStore.subscribe((next) => {
+      if (skipping.on && next.phase !== 'gameover') {
+        prev = next;
+        return;
+      }
       if (prev.dice == null && next.dice != null) sfx.dice();
 
       if (prev.phase !== next.phase) {

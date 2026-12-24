@@ -6,6 +6,7 @@ import {
   canStep,
   shortestPath,
   nextStepToward,
+  shortestDirections,
 } from './pathfind';
 import { ROUTES, CITIES, NODES, NODE_BY_ID } from './mapData';
 
@@ -96,6 +97,20 @@ describe('shortestPath / nextStepToward / graphDistance', () => {
     expect(nextStepToward(hub.id, goal.id)).toBe(path[1]);
   });
 
+  it('shortestDirections は最短の方向を返し、おまかせの 1 歩を含む', () => {
+    const ids = NODES.map((n) => n.id);
+    for (let i = 0; i < ids.length; i += 3) {
+      const [from, goal] = [ids[i], ids[(i * 7 + 11) % ids.length]];
+      if (from === goal) continue;
+      const ways = shortestDirections(from, goal);
+      expect(ways).toContain(nextStepToward(from, goal));
+      for (const w of ways)
+        expect(graphDistance(w, goal)).toBe(graphDistance(from, goal) - 1);
+      // 行き止まりでなければ、来た方向には戻らない
+      if (neighborsOf(from).length > 1)
+        expect(shortestDirections(from, goal, ways[0])).not.toEqual(ways);
+    }
+  });
   it('graphDistance は最短経路長と一致する', () => {
     const path = shortestPath(hub.id, goal.id)!;
     expect(graphDistance(hub.id, goal.id)).toBe(path.length - 1);

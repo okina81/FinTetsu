@@ -3,6 +3,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useViewStore } from '@/store/viewStore';
 import { useCinema } from '@/hooks/useCinema';
 import {
+  nextBeat,
   skipRivals,
   skipToEnd,
   useCpuController,
@@ -29,12 +30,13 @@ import {
   StationMenu,
 } from '@/components/Commands';
 import { Cinema } from '@/components/Cinema';
-import { Icon } from '@/components/Art';
+import { Face, Icon } from '@/components/Art';
+import { Key } from '@/components/Glyphs';
 import { DiceOverlay } from '@/components/Dice';
 import { PhaseOverlay, TurnBanner } from '@/components/Overlays';
 import { OutPanel } from '@/components/Domino';
 import { DuelCutIn, MonopolyBanner } from '@/components/Duel';
-import { Ticker } from '@/components/Ticker';
+import { BeatCatcher, Digest } from '@/components/Ticker';
 import { Tip } from '@/components/Tip';
 import { CardsPanel } from '@/components/Cards';
 import { CompanyPanel } from '@/components/Company';
@@ -141,6 +143,7 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
   return (
     <>
       <BoardInput />
+      {rivals && !mapping && <BeatCatcher />}
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col p-2 sm:p-3">
         <div className="flex items-start justify-between gap-2">
           <StatusPlates />
@@ -170,18 +173,8 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
           <div className="flex items-end justify-between gap-2">
             <div className="ml-[66px] flex min-w-0 flex-col gap-2 sm:ml-[100px] short:ml-[215px] short:flex-row short:items-end">
               <div className="short:order-last short:min-w-0">
-                <Ticker />
+                {menu && <Digest />}
               </div>
-              {menu && (
-                <div className="max-w-[340px] short:absolute short:left-[250px] short:top-2 short:w-[250px]">
-                  <Tip id="roll">サイコロで進もう。赤い光の柱が目的地！</Tip>
-                </div>
-              )}
-              {moving && !mapping && (
-                <div className="max-w-[340px] short:absolute short:left-[250px] short:top-2 short:w-[250px]">
-                  <Tip id="move">矢印か、光るマスを押すと進みます。</Tip>
-                </div>
-              )}
               {(moving || mapping) && <TouchPad />}
               {out && phase !== 'gameover' && phase !== 'closing' && (
                 <OutPanel onSkip={skipToEnd} />
@@ -189,20 +182,48 @@ function Game({ onReplaySetup }: { onReplaySetup: () => void }) {
               {menu && <RollMenu />}
               {moving && !mapping && <MoveBar />}
               {mapping && (
-                <p className="win px-3 py-1.5 text-sm">
-                  矢印・ドラッグ：動かす ／ 決定：駅の情報 ／ もどる：列車へ
+                <p
+                  aria-label="矢印かドラッグで動かす。Enterで駅の情報。Escで列車へ"
+                  className="win hidden items-center gap-3 px-3 py-1.5 [@media(pointer:fine)]:flex"
+                >
+                  <span className="flex items-center gap-1">
+                    <Key>↑↓←→</Key>
+                    <Icon name="map" className="h-7 w-7" />
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Key>Enter</Key>
+                    <Icon name="home" className="h-7 w-7" />
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Key>Esc</Key>
+                    <Icon name="train" className="h-7 w-7" />
+                  </span>
                 </p>
               )}
             </div>
             <div className="flex shrink-0 items-end gap-2">
               {rivals && (
-                <button
-                  type="button"
-                  onClick={skipRivals}
-                  className="btn btn-gold pointer-events-auto whitespace-nowrap"
-                >
-                  自分の番へ ▶▶
-                </button>
+                <div className="pointer-events-auto flex items-end gap-2">
+                  <button
+                    type="button"
+                    aria-label="次へ"
+                    title="次へ（画面のどこを押しても進む。長押しで早送り）"
+                    onClick={nextBeat}
+                    className="btn whitespace-nowrap !px-4 text-xl"
+                  >
+                    ▶<Key>Enter</Key>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="自分の番まで飛ばす"
+                    title="自分の番まで飛ばす"
+                    onClick={skipRivals}
+                    className="btn btn-gold whitespace-nowrap !px-3 text-xl"
+                  >
+                    ▶▶
+                    <Face seat={0} className="-my-1 h-9 w-9" />
+                  </button>
+                </div>
               )}
               <div className="hidden md:block short:!hidden">
                 <MiniMap />

@@ -26,7 +26,6 @@ const PROPS: Partial<Record<SquareKind, string[]>> = {
 
 /** 土地がらの小物。 */
 const LOCAL = {
-  sea: ['g_life', 'g_fish'],
   city: ['g_post', 'g_vend', 'g_fence'],
   hill: ['g_logs', 'g_sign', 'g_jizo'],
   north: ['g_hay', 'g_fence', 'g_logs'],
@@ -75,7 +74,7 @@ const SPIN: Record<string, Mover['spin']> = {
 };
 
 /** わきの小物の大きさ。 */
-const PROP = 1.22;
+const PROP = 1.05;
 
 /** 離陸して空港の上をひとまわりし、降りてくる道すじ（空港が原点）。 */
 const RUNWAY = { x: -0.42, y: 0.145, z: 0.4 };
@@ -223,7 +222,7 @@ export class Squares {
         add(snow, 'w_snow', at.col, at.row + 0.36, 0, 0.7);
     }
 
-    plan.plain.forEach(({ node, main, side }, i) => {
+    plan.plain.forEach(({ node, main }, i) => {
       const kind = node.kind as SquareKind;
       const { col, row } = node;
       base(node, kind);
@@ -250,29 +249,6 @@ export class Squares {
           Z + Math.sin(rot) * 0.105 * PROP,
           PROP,
         );
-      if (side && (deck || land.isLand(side.col, side.row))) {
-        const l = sea ? LOCAL.sea : local(col, row);
-        const cold = !sea && snowy(col, row);
-        // 雪国の冬は、小物のとなりに雪だまりやかまくらができる
-        add(
-          solid,
-          pick(l, col, row, 33),
-          side.col,
-          side.row,
-          (hash2(col, row, 34) - 0.5) * 0.7,
-          1.1,
-          y,
-        );
-        if (cold)
-          add(
-            snow,
-            'w_snow',
-            side.col + Math.sign(side.col - col) * 0.09,
-            side.row + 0.09,
-            hash2(col, row, 35) * 3,
-            0.8,
-          );
-      }
       if (sea)
         for (const [dc, dr] of [
           [0.5, 0.5],

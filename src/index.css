@@ -101,6 +101,47 @@ body {
     background: linear-gradient(#2f6fe0, #1f4fb0);
     color: #fff;
   }
+  /* 画面の外にある目的地を、ふちで指す札 */
+  .goal-compass {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 60px;
+    height: 60px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .goal-compass i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #d3222f;
+    box-shadow:
+      0 0 0 3px #fff,
+      0 4px 10px rgba(16, 34, 84, 0.5);
+  }
+  .goal-compass i::after {
+    content: '';
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    margin: -14px 0 0 1px;
+    border: 14px solid transparent;
+    border-left: 20px solid #d3222f;
+    border-right: 0;
+    filter: drop-shadow(2px 0 0 #fff);
+    animation: cursorNudge 0.7s ease-in-out infinite;
+  }
+  .goal-compass img {
+    position: absolute;
+    inset: 6px;
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #fff;
+  }
+
   .btn:focus {
     outline: 3px solid #ff8a00;
     outline-offset: 2px;

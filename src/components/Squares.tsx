@@ -41,10 +41,16 @@ export function AirportSheet({ sq }: Of<'airport'>) {
       }
       onCancel={() => choose(-1)}
     >
-      <Tip id="airport">お金を払えば、ほかの空港へ飛べます。</Tip>
-      <p className="mb-1 text-center text-sm">
-        目的地の{goal}まで、いま
-        <b className="px-1 font-display text-xl text-minus">{now}</b>マス
+      <p
+        aria-label={`目的地の${goal}まで、いま${now}マス`}
+        className="mb-1 flex items-center justify-center gap-2"
+      >
+        <Icon name="train" className="h-8 w-8" />
+        <span className="text-ink-soft">┄┄┄</span>
+        <b className="font-display text-2xl text-minus">{now}</b>
+        <span className="text-ink-soft">┄┄┄</span>
+        <Icon name="goal" className="h-8 w-8" />
+        {goal}
       </p>
       {sq.flights.map((f, i) => (
         <Cmd
@@ -55,11 +61,14 @@ export function AirportSheet({ sq }: Of<'airport'>) {
           off={me.cash < f.fare}
           note={
             <>
-              {goal}まで
-              <span className={f.left < now ? 'text-good' : 'text-minus'}>
+              <Icon name="goal" className="-my-1 h-6 w-6" />
+              <span
+                aria-label={`${goal}まで${f.left}マス`}
+                className={`px-1 font-display text-lg ${f.left < now ? 'text-good' : 'text-minus'}`}
+              >
                 {f.left}
+                {f.left < now ? '▼' : f.left > now ? '▲' : ''}
               </span>
-              マス
               <span className="ml-3 inline-block w-20">
                 {formatMan(f.fare)}
               </span>
@@ -89,7 +98,6 @@ export function SpaSheet({ sq }: Of<'spa'>) {
         </>
       }
     >
-      <Tip id="spa">温泉では、アカジンも追いはらえます。</Tip>
       <div className="flex gap-2">
         <Pick
           first
@@ -143,7 +151,6 @@ export function ShopSheet({ sq }: Of<'shop'>) {
       }
       onCancel={() => choose(-1)}
     >
-      <Tip id="shop">ほしいカードを、何枚でも買えます。</Tip>
       <div className="grid grid-cols-5 gap-2">
         {sq.stock.map((w, i) => {
           const off = me.cash < w.price || full;

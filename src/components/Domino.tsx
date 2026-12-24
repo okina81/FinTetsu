@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   closingGift,
-  BILL_MARKUP,
   formatMan,
   useGameStore,
   type GameStore,
@@ -24,6 +23,7 @@ import { WHOLESALER, type Player } from '@/game/types';
 import { sfx } from '@/audio/sfx';
 import { useInputLayer } from '@/input/input';
 import { Boss, Face, Icon } from './Art';
+import { Key, PayWhen } from './Glyphs';
 import { Sheet, useActor } from './Sheet';
 import { Tip } from './Tip';
 import { Win, Z } from './Window';
@@ -83,9 +83,19 @@ export function Outlook({ patch }: { patch: Partial<GameStore> }) {
   );
   if (!a) return null;
   return a.failed ? (
-    <b className="text-minus">⚠ 締め日に{formatMan(a.short)}足りない</b>
+    <b
+      aria-label={`締め日に${formatMan(a.short)}足りない`}
+      className="rounded-full bg-minus px-2 py-0.5 text-sm text-white"
+    >
+      ⚠ −{formatMan(a.short)}
+    </b>
   ) : (
-    <>締め日の支払い：足りる</>
+    <b
+      aria-label="締め日の支払いは足りる"
+      className="rounded-full bg-good px-2.5 py-0.5 text-sm text-white"
+    >
+      ✓
+    </b>
   );
 }
 
@@ -96,7 +106,7 @@ export function PayOverlay() {
   const me = useActor();
   if (!bill || !me) return null;
   const owner = st.players.find((p) => p.id === bill.ownerId);
-  const due = monthOf(nextClosing(st.turn));
+  const left = nextClosing(st.turn) - st.turn;
   const poor = me.cash < bill.cash;
   return (
     <Sheet low tone="red" title={`${cityName(bill.cityId)}駅でお買い物`}>
@@ -109,12 +119,16 @@ export function PayOverlay() {
           className="h-9 w-9"
         />
         <span style={{ color: owner?.color }}>{owner?.name}</span>
-        の店です。どう払う？
       </p>
       <div className="flex gap-2">
         <Pick
           first={!poor}
-          title="いま現金で"
+          title={
+            <>
+              現金
+              <PayWhen left={left} at="now" />
+            </>
+          }
           amount={formatMan(bill.cash)}
           off={poor}
           onSelect={() => st.payBill('cash')}
@@ -133,12 +147,15 @@ export function PayOverlay() {
         </Pick>
         <Pick
           first={poor}
-          title="掛けにする"
+          title={
+            <>
+              掛け
+              <PayWhen left={left} at="closing" />
+            </>
+          }
           amount={formatMan(bill.credit)}
           onSelect={() => st.payBill('credit')}
         >
-          {due}月末に払う（2割増し）
-          <br />
           <Outlook
             patch={{
               credits: [
@@ -165,16 +182,25 @@ export function MinusPicks({ amount, bill }: { amount: number; bill: number }) {
   const me = useActor();
   if (!me) return null;
   const short = amount - me.cash;
+  const left = nextClosing(st.turn) - st.turn;
   return (
     <div className="flex gap-2">
       <Pick
         first
-        title="いま払う"
+        title={
+          <>
+            現金
+            <PayWhen left={left} at="now" />
+          </>
+        }
         amount={formatMan(amount)}
         onSelect={() => st.chooseSquare(0)}
       >
         {short > 0 ? (
-          `足りない${formatMan(short)}は借入に`
+          <span className="inline-flex items-center gap-1 text-minus">
+            <Icon name="bank" className="-my-1 h-7 w-7" />
+            借入 {formatMan(short)}
+          </span>
         ) : (
           <Outlook
             patch={{
@@ -186,12 +212,15 @@ export function MinusPicks({ amount, bill }: { amount: number; bill: number }) {
         )}
       </Pick>
       <Pick
-        title="手形にする"
+        title={
+          <>
+            手形
+            <PayWhen left={left} at="closing" />
+          </>
+        }
         amount={formatMan(bill)}
         onSelect={() => st.chooseSquare(1)}
       >
-        {monthOf(nextClosing(st.turn))}月末に払う（{BILL_MARKUP}倍）
-        <br />
         <Outlook
           patch={{
             credits: [
@@ -354,6 +383,8 @@ export function SosOverlay() {
 
 // ---------------------------------------------------------------- 締め日
 type Step = {
+  /** ひとまとまりの場面。クリックで次の場面へ飛ぶ。 */
+  scene: number;
   ms: number;
   flow: Flow;
   sound?: () => void;
@@ -374,8 +405,10 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
   const broken: string[] = [];
   const lit: string[] = [];
 
+  let scene = 0;
   steps.push({
-    ms: 1300,
+    scene,
+    ms: 1900,
     flow: { frame: s.lines.map((l) => l.id), now: null, ms: 0, lit, broken },
     sound: sfx.closing,
     view: (
@@ -388,7 +421,8 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
   r.failures.forEach((f, i) => {
     broken.push(...f.cut);
     steps.push({
-      ms: 1700,
+      scene: ++scene,
+      ms: 3400,
       flow: {
         frame: f.cut,
         now: null,
@@ -426,24 +460,30 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
     });
   });
 
-  const nets = [...r.nets].sort(
-    (a, b) =>
-      +a.owners.includes(selfId) - +b.owners.includes(selfId) ||
-      a.total - b.total,
-  );
+  // ライバルの網は、いちばん大きい 1 つだけ。残りは結果の表で分かる
+  const rival = r.nets
+    .filter((n) => !n.owners.includes(selfId))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 1);
+  const own = r.nets
+    .filter((n) => n.owners.includes(selfId))
+    .sort((a, b) => a.total - b.total);
+  const nets = [...rival, ...own];
   for (const n of nets) {
     const mine = n.owners.includes(selfId);
+    scene++;
     const owners = new Set<string>();
     n.lineIds.forEach((id, k) => {
       const l = lineOf.get(id);
       if (l) ownersOf(l, s.branches).forEach((o) => owners.add(o));
-      // はじめはゆっくり、だんだん速く。長い網でも 6 秒ほどで終わる
+      // はじめはゆっくり、だんだん速く
       const ms = mine
-        ? Math.max(110, 480 - k * 40)
-        : Math.max(60, 200 - k * 20);
+        ? Math.max(180, 700 - k * 60)
+        : Math.max(120, 420 - k * 50);
       const mult = multOf(k + 1, owners.size);
       const share = (k + 1) / n.lineIds.length;
       steps.push({
+        scene,
         ms,
         flow: { frame: n.lineIds, now: id, ms, lit: [...lit], broken },
         sound: () => sfx.domino(k),
@@ -459,7 +499,8 @@ function stepsOf(r: ClosingReport, s: GameStore, selfId: string): Step[] {
       lit.push(id);
     });
     steps.push({
-      ms: mine ? 1300 : 350,
+      scene,
+      ms: mine ? 2800 : 1700,
       flow: { frame: n.lineIds, now: null, ms: 0, lit: [...lit], broken },
       sound: mine ? sfx.plus : undefined,
       view: (
@@ -514,7 +555,7 @@ function Running({
   );
 }
 
-/** 締め日：倒産 → 入金ドミノ → まとめ。どこでも押せばまとめへ飛ぶ。 */
+/** 締め日：倒産 → 入金ドミノ → まとめ。押すと次の場面へ飛ぶ。 */
 export function ClosingShow() {
   const report = useGameStore((s) => s.closing);
   const setFlow = useViewStore((s) => s.setFlow);
@@ -539,7 +580,12 @@ export function ClosingShow() {
   }, [step, setFlow]);
   useEffect(() => () => setFlow(null), [setFlow]);
 
-  const skip = () => setI(steps.length);
+  /** 次の場面の頭へ。最後なら結果へ。 */
+  const skip = () =>
+    setI((n) => {
+      const k = steps.findIndex((x) => x.scene > steps[n].scene);
+      return k < 0 ? steps.length : k;
+    });
   useInputLayer(
     Z.overlay,
     { press: (b, repeat) => !repeat && (b === 'a' || b === 'b') && skip() },
@@ -554,7 +600,8 @@ export function ClosingShow() {
     >
       {step.view}
       <p className="rounded-full bg-[#0b1c4a]/60 px-3 py-1 text-xs text-white">
-        決定ボタンか画面を押すと、結果へ
+        <span aria-label="クリックか決定ボタンで、次へ">▶</span>{' '}
+        <Key>Enter</Key>
       </p>
     </div>
   );

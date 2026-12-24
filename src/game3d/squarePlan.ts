@@ -62,7 +62,7 @@ export type SpecialSpot = {
   /** まわりが広ければ、建物を少し大きくする。 */
   scale: number;
 };
-export type PlainSpot = { node: BoardNode; main: Nook; side: Nook | null };
+export type PlainSpot = { node: BoardNode; main: Nook };
 
 /** 建物と小物の置き場所を、駅舎や店とぶつからないように決める。 */
 export function planSquares(): { special: SpecialSpot[]; plain: PlainSpot[] } {
@@ -100,7 +100,7 @@ export function planSquares(): { special: SpecialSpot[]; plain: PlainSpot[] } {
       [1, 1, 0.003],
     ]
       .map(([sc, sr, base]) => {
-        const at = { col: node.col + sc * 0.34, row: node.row + sr * 0.34 };
+        const at = { col: node.col + sc * 0.41, row: node.row + sr * 0.41 };
         const cost =
           base +
           crowd(at.col, at.row, 0.1) +
@@ -108,11 +108,7 @@ export function planSquares(): { special: SpecialSpot[]; plain: PlainSpot[] } {
         return { at, cost };
       })
       .sort((a, b) => a.cost - b.cost);
-    plain.push({
-      node,
-      main: nooks[0].at,
-      side: nooks[1].cost < 0.02 ? nooks[1].at : null,
-    });
+    plain.push({ node, main: nooks[0].at });
   }
   return { special, plain };
 }

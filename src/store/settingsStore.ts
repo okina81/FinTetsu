@@ -11,6 +11,14 @@ const KEY = 'fintetsu:settings';
 
 export type Quality = 'auto' | 'high' | 'normal' | 'light';
 
+/**
+ * ライバルの番の見せ方。
+ *   click  : 1 つずつ、クリックで進む
+ *   auto   : 読める長さで、ひとりでに進む
+ *   digest : 飛ばして、自分に関わることだけまとめる
+ */
+export type RivalPace = 'click' | 'auto' | 'digest';
+
 export type SettingsState = {
   /** マスター音量 0–1。 */
   masterVolume: number;
@@ -22,6 +30,7 @@ export type SettingsState = {
   gameSpeed: number;
   /** 画質。auto は動きが重いときに自動で下げる。 */
   quality: Quality;
+  rivalPace: RivalPace;
   /** 昼夜の移り変わり。 */
   dayNight: boolean;
   /** 揺れ・点滅・大きな動きをへらす。 */
@@ -34,6 +43,7 @@ export type SettingsState = {
   setSeVolume: (v: number) => void;
   setGameSpeed: (v: number) => void;
   setQuality: (v: Quality) => void;
+  setRivalPace: (v: RivalPace) => void;
   setDayNight: (v: boolean) => void;
   setCalm: (v: boolean) => void;
   setBigText: (v: boolean) => void;
@@ -47,6 +57,7 @@ const DEFAULTS = {
   seVolume: 0.8,
   gameSpeed: 1,
   quality: 'auto' as Quality,
+  rivalPace: 'auto' as RivalPace,
   dayNight: true,
   calm: false,
   bigText: false,
@@ -68,6 +79,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
       seVolume: s.seVolume,
       gameSpeed: s.gameSpeed,
       quality: s.quality,
+      rivalPace: s.rivalPace,
       dayNight: s.dayNight,
       calm: s.calm,
       bigText: s.bigText,
@@ -91,6 +103,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     },
     setQuality: (quality) => {
       set({ quality });
+      persist();
+    },
+    setRivalPace: (rivalPace) => {
+      set({ rivalPace });
       persist();
     },
     setDayNight: (dayNight) => {

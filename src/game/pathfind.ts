@@ -140,6 +140,27 @@ export function nextStepToward(
 }
 
 /**
+ * goal へ最短で着ける、次の 1 歩（同じ長さなら全部）。引き返しは含めない。
+ */
+export function shortestDirections(
+  start: string,
+  goal: string,
+  cameFrom: string | null = null,
+): string[] {
+  if (start === goal) return [];
+  const ways = neighborsOf(start)
+    .filter((n) => canStep(start, n, cameFrom))
+    .map((n) => ({
+      n,
+      d: n === goal ? 0 : (shortestPath(n, goal, start)?.length ?? Infinity),
+    }));
+  const min = Math.min(...ways.map((w) => w.d));
+  return min === Infinity
+    ? []
+    : ways.filter((w) => w.d === min).map((w) => w.n);
+}
+
+/**
  * from → to の最短ホップ数（BFS）。到達不能なら Infinity。
  * 目的地の抽選（近すぎる都市を除外）と CPU の目的地追跡に使う。
  */
